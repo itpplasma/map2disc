@@ -1,0 +1,43 @@
+# Python package configuration
+# ============================================================================ #
+[build-system]
+requires = [
+    "hatchling", 
+    "hatch-vcs"
+]
+build-backend = "hatchling.build"
+
+# ============================================================================ #
+[project]
+name = "nested" #ToDo: better name
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python :: 3",
+    #ToDo: License
+    "Private :: Do Not Upload",
+]
+maintainers = [
+    {name = "Robert Babin", email = "robert.babin@ipp.mpg.de"},
+]
+authors = [
+    {name = "Robert Babin", email = "robert.babin@ipp.mpg.de"},
+    {name = "Florian Hindenlang", email = "florian.hindenlang@ipp.mpg.de"},
+]
+dependencies = [
+    "numpy",
+    "git+ssh://git@github.com:dbstein/pybie2d.git",
+    "git+ssh://git@github.com:dbstein/function_generator.git",
+]
+dynamic = [
+    "version",
+]
+# readme.file = "README.md"
+# readme.content-type = "text/markdown"
+# urls.Homepage = "https://gitlab.mpcdf.mpg.de/gvec-group/gvec-simsopt"
+# urls.Issues = "https://gitlab.mpcdf.mpg.de/gvec-group/gvec-simsopt/-/issues"
+
+# ============================================================================ #
+
+[tool.hatch]
+version.source = "vcs"
+build.hooks.vcs.version-file = "nested/_version.py"
