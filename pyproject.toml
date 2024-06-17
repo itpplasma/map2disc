@@ -2,7 +2,7 @@
 # ============================================================================ #
 [build-system]
 requires = [
-    "hatchling", 
+    "hatchling",
     "hatch-vcs"
 ]
 build-backend = "hatchling.build"
@@ -27,12 +27,13 @@ dependencies = [
     "numpy",
     "git+ssh://git@github.com:dbstein/pybie2d.git",
     "git+ssh://git@github.com:dbstein/function_generator.git",
+    #"matplotlib",
 ]
 dynamic = [
     "version",
 ]
-# readme.file = "README.md"
-# readme.content-type = "text/markdown"
+readme.file = "README.md"
+readme.content-type = "text/markdown"
 # urls.Homepage = "https://gitlab.mpcdf.mpg.de/gvec-group/gvec-simsopt"
 # urls.Issues = "https://gitlab.mpcdf.mpg.de/gvec-group/gvec-simsopt/-/issues"
 
