@@ -9,11 +9,14 @@ build-backend = "hatchling.build"
 
 # ============================================================================ #
 [project]
-name = "nested" #ToDo: better name
+name = "map2disc"
+description = "A package for mapping arbitrary, simply connected 2D domains to the unit disk."
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Programming Language :: Python :: 3",
-    #ToDo: License
+    # "License :: OSI Approved :: MIT License"
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Physics",
     "Private :: Do Not Upload",
 ]
 maintainers = [
@@ -23,22 +26,33 @@ authors = [
     {name = "Robert Babin", email = "robert.babin@ipp.mpg.de"},
     {name = "Florian Hindenlang", email = "florian.hindenlang@ipp.mpg.de"},
 ]
+#requires-python = ""
 dependencies = [
     "numpy",
-    "git+ssh://git@github.com:dbstein/pybie2d.git",
-    "git+ssh://git@github.com:dbstein/function_generator.git",
+    # --- pybie2d --- #
+    "pybie2d@git+https://github.com/dbstein/pybie2d.git",
+    "function_generator@git+https://github.com/dbstein/function_generator.git",
+    "scipy",
+    "numexpr",
+    "numba",
+    # - extra - #
     #"matplotlib",
+    #"ipykernel",
 ]
-dynamic = [
-    "version",
-]
+keywords = ["mhd", "boundary-conforming", "Laplace", "coordinates", "nested"]
 readme.file = "README.md"
 readme.content-type = "text/markdown"
-# urls.Homepage = "https://gitlab.mpcdf.mpg.de/gvec-group/gvec-simsopt"
-# urls.Issues = "https://gitlab.mpcdf.mpg.de/gvec-group/gvec-simsopt/-/issues"
+#license.file
+dynamic = ["version"]
+
+[project.urls]
+#Repository
+#Issues
+#Documentation
 
 # ============================================================================ #
 
 [tool.hatch]
 version.source = "vcs"
-build.hooks.vcs.version-file = "nested/_version.py"
+build.hooks.vcs.version-file = "map2disc/_version.py"
+metadata.allow-direct-references = true  # allow dependencies on GitHub repos

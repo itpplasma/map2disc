@@ -1,4 +1,4 @@
-"""Nested: core module
+"""Map2Disc core module
 
 This module contains the core modules to compute boundary conforming coordinates using boundary integral method facilitated by *pybie2d*.
 """
@@ -98,10 +98,10 @@ def evaluate_dipole(
     return U, Udx, Udy
 
 
-def solve_for_grid(boundary, grid, corrected_boundary=True):
-    d_xi, d_eta = boundary_to_dipoles(boundary)
-    xi, xi_dx, xi_dy = evaluate_dipole(boundary, grid, d_xi, True)
-    eta, eta_dx, eta_dy = evaluate_dipole(boundary, grid, d_eta, True)
+def solve_for_grid(boundary, tau, grid, corrected_boundary=True):
+    d_xi, d_eta = boundary_to_dipoles(boundary, tau)
+    xi, xi_dx, xi_dy = evaluate_dipole(boundary, grid, d_xi, corrected_boundary)
+    eta, eta_dx, eta_dy = evaluate_dipole(boundary, grid, d_eta, corrected_boundary)
     Jac = xi_dx * eta_dy - xi_dy * eta_dx
     XiEta = namedtuple(
         "XiEta", ("xi", "xi_dx", "xi_dy", "eta", "eta_dx", "eta_dy", "Jac")
@@ -110,7 +110,7 @@ def solve_for_grid(boundary, grid, corrected_boundary=True):
 
 
 def xi_eta_to_rho_theta(xi, xi_dx, xi_dy, eta, eta_dx, eta_dy, Jac=None):
-    rho = np.sqrt(xi**2, eta**2)
+    rho = np.sqrt(xi**2 + eta**2)
     theta = np.arctan2(eta, xi)
     rho_dx = xi / rho * xi_dx + eta / rho * eta_dx
     rho_dy = xi / rho * xi_dy + eta / rho * eta_dy
@@ -120,7 +120,7 @@ def xi_eta_to_rho_theta(xi, xi_dx, xi_dy, eta, eta_dx, eta_dy, Jac=None):
     RhoTheta = namedtuple(
         "RhoTheta", ("rho", "rho_dx", "rho_dy", "theta", "theta_dx", "theta_dy", "Jac")
     )
-    return RhoTheta(rho, rho_dx, rho_dy, theta, theta_dx, theta_dy)
+    return RhoTheta(rho, rho_dx, rho_dy, theta, theta_dx, theta_dy, Jac)
 
 
 # === PLOTTING === #
