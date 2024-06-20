@@ -28,11 +28,11 @@ authors = [
 ]
 #requires-python = ""
 dependencies = [
-    "numpy",
+    "numpy<2",
+    "scipy",
     # --- pybie2d --- #
     "pybie2d@git+https://github.com/dbstein/pybie2d.git",
     "function_generator@git+https://github.com/dbstein/function_generator.git",
-    "scipy",
     "numexpr",
     "numba",
     # - extra - #

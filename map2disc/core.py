@@ -6,10 +6,11 @@ This module contains the core modules to compute boundary conforming coordinates
 # === IMPORTS === #
 
 import numpy as np
-from typing import TypeVar, Callable
-from collections import namedtuple
+from typing import Callable
+import time
+import logging
 
-import pybie2d
+from scipy.interpolate import griddata
 from pybie2d.boundaries.global_smooth_boundary.global_smooth_boundary import (
     Global_Smooth_Boundary as GSB,
 )
@@ -23,18 +24,21 @@ from pybie2d.boundaries.global_smooth_boundary.laplace_close_quad import (
     Compensated_Laplace_Apply,
 )
 
+from .types import Domain, Coordinates
 
 # === CORE FUNCTIONS === #
 
 
-def get_boundary(curve, N: int):
+def get_boundary(curve: Callable, N: int) -> tuple[GSB, np.ndarray]:
     if not np.allclose(curve(0), curve(2 * np.pi)):
         raise ValueError(f"boundary curve {curve!r} is not 2π periodic")
     tau = np.linspace(0, 2 * np.pi, N, endpoint=False)
     return GSB(*curve(tau)), tau
 
 
-def get_bounding_box(boundary: GSB, border=1.1):
+def get_bounding_box(
+    boundary: GSB, border: float = 1.1
+) -> tuple[np.ndarray, np.ndarray]:
     bbox = np.array(
         [
             [np.amin(boundary.x), np.amax(boundary.x)],
@@ -47,20 +51,18 @@ def get_bounding_box(boundary: GSB, border=1.1):
     return bbox, bbox_border
 
 
-def get_grid(boundary, Nx: int, Ny: int):
+def get_domain(boundary: GSB, Nx: int, Ny: int) -> Domain:
     bbox, _ = get_bounding_box(boundary)
     grid = Grid(bbox[0, :], Nx, bbox[1, :], Ny)
     interior_mask, exterior_mask = boundary.find_interior_points(grid)
     interior = Grid(bbox[0, :], Nx, bbox[1, :], Ny, mask=grid.reshape(interior_mask))
     exterior = Grid(bbox[0, :], Nx, bbox[1, :], Ny, mask=grid.reshape(exterior_mask))
-    Domain = namedtuple(
-        "Domain",
-        ("bbox", "grid", "interior", "exterior", "interior_mask", "exterior_mask"),
-    )
     return Domain(bbox, grid, interior, exterior, interior_mask, exterior_mask)
 
 
-def boundary_to_dipoles(boundary, tau):
+def boundary_to_dipoles(
+    boundary: GSB, tau: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
     DLP = Laplace_Layer_Singular_Form(boundary, ifdipole=True)
     A = -0.5 * np.eye(boundary.N) + DLP
     h_xi = np.cos(tau)
@@ -71,56 +73,124 @@ def boundary_to_dipoles(boundary, tau):
 
 
 def evaluate_dipole(
-    boundary, grid: Grid, dipole: np.ndarray, corrected_boundary=True, reduced=False
-):
+    boundary: GSB,
+    pointset: PointSet,
+    dipole: np.ndarray,
+    corrected_boundary: bool = True,
+    flat_grid: bool = False,
+    tolerance: float = 1e-10,
+    distance: float | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     # evaluate the solution at the grid points
-    u, udx, udy = Laplace_Layer_Apply(boundary, grid, dipstr=dipole, gradient=True)
+    u, udx, udy = Laplace_Layer_Apply(boundary, pointset, dipstr=dipole, gradient=True)
 
     if corrected_boundary:
-        MAGIC = 5.7
+        if distance is None:
+            distance = boundary.tolerance_to_distance(tolerance)
         # find grid points near the boundary
-        boundary_mask = grid.find_near_points(boundary, boundary.max_h * 5.7)
-        boundary_points = PointSet(grid.x[boundary_mask], grid.y[boundary_mask])
-        # evaluate the solution at the boundary points
-        u_bp, udx_bp, udy_bp = Compensated_Laplace_Apply(
-            boundary, boundary_points, "i", dipole, do_DLP=True, gradient=True
-        )
-        # fix the naive solution
-        u[boundary_mask] = u_bp.real
-        udx[boundary_mask] = udx_bp.real
-        udy[boundary_mask] = udy_bp.real
-    if reduced:
-        return u, udx, udy
-    U, Udx, Udy = (np.full_like(grid.xg, np.nan) for _ in range(3))
-    U[grid.mask] = u
-    Udx[grid.mask] = udx
-    Udy[grid.mask] = udy
-    return U, Udx, Udy
+        boundary_mask = pointset.find_near_points(boundary, distance)
+        if np.sum(boundary_mask) > 0:
+            boundary_points = PointSet(
+                pointset.x[boundary_mask], pointset.y[boundary_mask]
+            )
+            # evaluate the solution at the boundary points
+            u_bp, udx_bp, udy_bp = Compensated_Laplace_Apply(
+                boundary, boundary_points, "i", dipole, do_DLP=True, gradient=True
+            )
+            # fix the naive solution
+            u[boundary_mask] = u_bp.real
+            udx[boundary_mask] = udx_bp.real
+            udy[boundary_mask] = udy_bp.real
+    if isinstance(pointset, Grid) and not flat_grid:
+        U, Udx, Udy = (np.full_like(pointset.xg, np.nan) for _ in range(3))
+        U[pointset.mask] = u
+        Udx[pointset.mask] = udx
+        Udy[pointset.mask] = udy
+        return U, Udx, Udy
+    return u, udx, udy
 
 
-def solve_for_grid(boundary, tau, grid, corrected_boundary=True):
+def solve_for_pointset(
+    boundary: GSB,
+    tau: np.ndarray,
+    pointset: PointSet | tuple[np.ndarray, np.ndarray] | np.ndarray,
+    **kwargs,
+):
+    if isinstance(pointset, tuple):
+        pointset = PointSet(*pointset)
+    elif isinstance(pointset, np.ndarray):
+        pointset = PointSet(c=pointset)
     d_xi, d_eta = boundary_to_dipoles(boundary, tau)
-    xi, xi_dx, xi_dy = evaluate_dipole(boundary, grid, d_xi, corrected_boundary)
-    eta, eta_dx, eta_dy = evaluate_dipole(boundary, grid, d_eta, corrected_boundary)
-    Jac = xi_dx * eta_dy - xi_dy * eta_dx
-    XiEta = namedtuple(
-        "XiEta", ("xi", "xi_dx", "xi_dy", "eta", "eta_dx", "eta_dy", "Jac")
-    )
-    return XiEta(xi, xi_dx, xi_dy, eta, eta_dx, eta_dy, Jac)
+    xi, xi_dx, xi_dy = evaluate_dipole(boundary, pointset, d_xi, **kwargs)
+    eta, eta_dx, eta_dy = evaluate_dipole(boundary, pointset, d_eta, **kwargs)
+    return Coordinates(xi, eta, xi_dx, xi_dy, eta_dx, eta_dy)
 
 
-def xi_eta_to_rho_theta(xi, xi_dx, xi_dy, eta, eta_dx, eta_dy, Jac=None):
-    rho = np.sqrt(xi**2 + eta**2)
-    theta = np.arctan2(eta, xi)
-    rho_dx = xi / rho * xi_dx + eta / rho * eta_dx
-    rho_dy = xi / rho * xi_dy + eta / rho * eta_dy
-    theta_dx = -eta / rho**2 * xi_dx + xi / rho**2 * eta_dx
-    theta_dy = -eta / rho**2 * xi_dy + xi / rho**2 * eta_dy
-    Jac = Jac
-    RhoTheta = namedtuple(
-        "RhoTheta", ("rho", "rho_dx", "rho_dy", "theta", "theta_dx", "theta_dy", "Jac")
+def inverse_interpolate(
+    domain: Domain, source: Coordinates, target: Coordinates
+) -> np.ndarray:
+    z = domain.interior.x + 1j * domain.interior.y
+    xieta = np.stack(
+        [
+            source.xi.flatten()[domain.interior_mask],
+            source.eta.flatten()[domain.interior_mask],
+        ],
+        axis=1,
     )
-    return RhoTheta(rho, rho_dx, rho_dy, theta, theta_dx, theta_dy, Jac)
+    z_guess = griddata(xieta, z, (target.xi.flatten(), target.eta.flatten()))
+    return np.stack([z_guess.real, z_guess.imag], axis=1)
+
+
+def inverse_newton(
+    boundary: GSB,
+    d_xi,
+    d_eta,
+    target: Coordinates,
+    xy_guess,
+    tolerance=1e-8,
+    max_iteration=100,
+    log=True,
+):
+    """This function refines the solution by finding the roots of the dipole expansion using Newton-Raphson.
+
+    It uses a targeted algorithm with numpy arrays and masking instead of the default scipy implementation.
+    """
+    # target (Coordinates) -> (n, 2, 1) array of (xi, eta)
+    target = np.stack([target.xi.flatten(), target.eta.flatten()], axis=1).reshape(
+        (-1, 2, 1)
+    )
+    # solution (n, 2) array of (x, y)
+    xy = xy_guess.copy()
+    # selection of active points - not converged yet
+    active = np.ones(xy.shape[0], dtype=bool)
+
+    for i in range(max_iteration):
+        t0 = time.time()
+        # --- evaluation ---
+        pointset = PointSet(x=xy[active, 0], y=xy[active, 1])
+        xi, xi_dx, xi_dy = evaluate_dipole(boundary, pointset, d_xi)
+        eta, eta_dx, eta_dy = evaluate_dipole(boundary, pointset, d_eta)
+        xieta = np.stack([xi, eta], axis=1).reshape((-1, 2, 1)) - target[active, ...]
+        jac = np.stack([np.stack([xi_dx, xi_dy], 1), np.stack([eta_dx, eta_dy], 1)], 1)
+        # --- newton-raphson step --- #
+        xy[active, :] = xy[active, :] - np.linalg.solve(jac, xieta).squeeze()
+        # --- logging --- #
+        if log:
+            t2 = time.time()
+            max, med = (
+                np.amax(np.abs(xieta), axis=0).squeeze(),
+                np.median(np.abs(xieta), axis=0).squeeze(),
+            )
+            logging.info(
+                f"iteration {i:4d}: {active.sum():5d} points, max {max[0]:.1e} {max[1]:.1e}, median {med[0]:.1e} {med[1]:.1e}, {(t2 - t0)*1e3:4.0f} ms"
+            )
+        # --- convergence --- #
+        active[active] = (np.abs(xieta[:, 0, 0]) > tolerance) | (
+            np.abs(xieta[:, 1, 0]) > tolerance
+        )
+        if not active.any():
+            break
+    return xy
 
 
 # === PLOTTING === #
