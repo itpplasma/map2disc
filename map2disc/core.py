@@ -51,13 +51,15 @@ def get_bounding_box(
     return bbox, bbox_border
 
 
-def get_domain(boundary: GSB, Nx: int, Ny: int) -> Domain:
-    bbox, _ = get_bounding_box(boundary)
+def get_domain(boundary: GSB, Nx: int, Ny: int, border: float = 1.1) -> Domain:
+    bbox, bbox_border = get_bounding_box(boundary, border)
     grid = Grid(bbox[0, :], Nx, bbox[1, :], Ny)
     interior_mask, exterior_mask = boundary.find_interior_points(grid)
     interior = Grid(bbox[0, :], Nx, bbox[1, :], Ny, mask=grid.reshape(interior_mask))
     exterior = Grid(bbox[0, :], Nx, bbox[1, :], Ny, mask=grid.reshape(exterior_mask))
-    return Domain(bbox, grid, interior, exterior, interior_mask, exterior_mask)
+    return Domain(
+        bbox, bbox_border, grid, interior, exterior, interior_mask, exterior_mask
+    )
 
 
 def boundary_to_dipoles(
@@ -116,10 +118,16 @@ def solve_for_pointset(
     pointset: PointSet | tuple[np.ndarray, np.ndarray] | np.ndarray,
     **kwargs,
 ):
-    if isinstance(pointset, tuple):
+    if isinstance(pointset, PointSet):
+        pass
+    elif isinstance(pointset, tuple):
         pointset = PointSet(*pointset)
-    elif isinstance(pointset, np.ndarray):
+    elif isinstance(pointset, np.ndarray) and issubclass(pointset.dtype.type, complex):
         pointset = PointSet(c=pointset)
+    elif isinstance(pointset, np.ndarray) and pointset.shape[-1] == 2:
+        pointset = PointSet(x=pointset[..., 0], y=pointset[..., 1])
+    else:
+        raise ValueError(f"pointset {pointset!r} is not understood")
     d_xi, d_eta = boundary_to_dipoles(boundary, tau)
     xi, xi_dx, xi_dy = evaluate_dipole(boundary, pointset, d_xi, **kwargs)
     eta, eta_dx, eta_dy = evaluate_dipole(boundary, pointset, d_eta, **kwargs)

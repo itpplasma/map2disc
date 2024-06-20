@@ -15,7 +15,15 @@ import numpy as np
 
 Domain = namedtuple(
     "Domain",
-    ("bbox", "grid", "interior", "exterior", "interior_mask", "exterior_mask"),
+    (
+        "bbox",
+        "bbox_border",
+        "grid",
+        "interior",
+        "exterior",
+        "interior_mask",
+        "exterior_mask",
+    ),
 )
 
 

@@ -4,7 +4,16 @@ repos:
     hooks:
     -   id: end-of-file-fixer
     -   id: trailing-whitespace
+# automatic (python) code formatting
 -   repo: https://github.com/psf/black
     rev: 24.4.2
     hooks:
     -   id: black
+# cleaning jupyter notebooks
+-   repo: https://github.com/srstevenson/nb-clean
+    rev: 3.3.0
+    hooks:
+    -   id: nb-clean
+        args:
+        - --remove-empty-cells
+        - --remove-all-notebook-metadata
