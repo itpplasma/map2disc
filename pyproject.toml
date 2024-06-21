@@ -14,7 +14,7 @@ description = "A package for mapping arbitrary, simply connected 2D domains to t
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Programming Language :: Python :: 3",
-    # "License :: OSI Approved :: MIT License"
+    "License :: OSI Approved :: MIT License",
     "Intended Audience :: Science/Research",
     "Topic :: Scientific/Engineering :: Physics",
     "Private :: Do Not Upload",
@@ -23,8 +23,8 @@ maintainers = [
     {name = "Robert Babin", email = "robert.babin@ipp.mpg.de"},
 ]
 authors = [
-    {name = "Robert Babin", email = "robert.babin@ipp.mpg.de"},
-    {name = "Florian Hindenlang", email = "florian.hindenlang@ipp.mpg.de"},
+    {name = "Robert Babin"},
+    {name = "Florian Hindenlang"},
 ]
 #requires-python = ""
 dependencies = [
@@ -42,12 +42,12 @@ dependencies = [
 keywords = ["mhd", "boundary-conforming", "Laplace", "coordinates", "nested"]
 readme.file = "README.md"
 readme.content-type = "text/markdown"
-#license.file
+license.file = "LICENSE"
 dynamic = ["version"]
 
 [project.urls]
-#Repository
-#Issues
+Repository = "https://gitlab.mpcdf.mpg.de/gvec-group/map2disc"
+Issues = "https://gitlab.mpcdf.mpg.de/gvec-group/map2disc/issues"
 #Documentation
 
 # ============================================================================ #
