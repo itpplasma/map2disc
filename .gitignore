@@ -1,3 +1,10 @@
+# --- python --- #
 venv
+.venv
 _version.py
 __pycache__
+dist
+.pytest_cache
+
+# --- IDEs --- #
+.vscode

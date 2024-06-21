@@ -35,8 +35,8 @@ dependencies = [
     "function_generator@git+https://github.com/dbstein/function_generator.git",
     "numexpr",
     "numba",
+    "matplotlib",
     # - extra - #
-    #"matplotlib",
     #"ipykernel",
 ]
 keywords = ["mhd", "boundary-conforming", "Laplace", "coordinates", "nested"]
