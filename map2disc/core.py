@@ -1,15 +1,15 @@
-"""Map2Disc core module
+"""map2disc core module
 
 This module contains the core modules to compute boundary conforming coordinates using boundary integral method facilitated by *pybie2d*.
 """
 
 # === IMPORTS === #
 
-import numpy as np
 from typing import Callable
 import time
 import logging
 
+import numpy as np
 from scipy.interpolate import griddata
 from pybie2d.boundaries.global_smooth_boundary.global_smooth_boundary import (
     Global_Smooth_Boundary as GSB,
@@ -30,15 +30,48 @@ from .types import Domain, Coordinates
 
 
 def get_boundary(curve: Callable, N: int) -> tuple[GSB, np.ndarray]:
+    """
+    Construct a boundary object from the curve function with N points.
+
+    Parameters
+    ----------
+    curve
+        The curve function representing the boundary.
+    N
+        The number of points to sample along the curve.
+
+    Returns
+    -------
+    A pybie2d global smooth boundary object. Note that the values of the curve parameter are accessible as `boundary.t`.
+
+    Raises
+    ------
+    ValueError
+        If the boundary curve is not 2π periodic.
+    """
     if not np.allclose(curve(0), curve(2 * np.pi)):
         raise ValueError(f"boundary curve {curve!r} is not 2π periodic")
-    tau = np.linspace(0, 2 * np.pi, N, endpoint=False)
-    return GSB(*curve(tau)), tau
+    t = np.linspace(0, 2 * np.pi, N, endpoint=False)
+    return GSB(*curve(t))
 
 
 def get_bounding_box(
     boundary: GSB, border: float = 1.1
 ) -> tuple[np.ndarray, np.ndarray]:
+    """
+    Calculate the bounding box of a given boundary and a scaled bounding box around it.
+
+    Parameters
+    ----------
+    boundary
+        The boundary object containing x and y coordinates.
+    border : optional
+        The scaling factor for the border bounding box.
+
+    Returns
+    -------
+    A tuple containing the bounding box and the scaled bounding box.
+    """
     bbox = np.array(
         [
             [np.amin(boundary.x), np.amax(boundary.x)],
@@ -52,6 +85,25 @@ def get_bounding_box(
 
 
 def get_domain(boundary: GSB, Nx: int, Ny: int, border: float = 1.1) -> Domain:
+    """
+    Create a domain object based on the given boundary and grid parameters.
+
+    Parameters
+    ----------
+    boundary
+        The boundary object defining the domain boundary.
+    Nx
+        The number of grid points in the x-direction.
+    Ny
+        The number of grid points in the y-direction.
+    border : optional
+        The border factor to extend the bounding box.
+
+    Returns
+    -------
+    Domain
+        The created domain object.
+    """
     bbox, bbox_border = get_bounding_box(boundary, border)
     grid = Grid(bbox[0, :], Nx, bbox[1, :], Ny)
     interior_mask, exterior_mask = boundary.find_interior_points(grid)

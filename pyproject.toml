@@ -56,3 +56,6 @@ Issues = "https://gitlab.mpcdf.mpg.de/gvec-group/map2disc/issues"
 version.source = "vcs"
 build.hooks.vcs.version-file = "map2disc/_version.py"
 metadata.allow-direct-references = true  # allow dependencies on GitHub repos
+
+[tool.pytest.ini_options]
+testpaths = "tests"
