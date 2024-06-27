@@ -109,18 +109,35 @@ def get_domain(boundary: GSB, Nx: int, Ny: int, border: float = 1.1) -> Domain:
     interior_mask, exterior_mask = boundary.find_interior_points(grid)
     interior = Grid(bbox[0, :], Nx, bbox[1, :], Ny, mask=grid.reshape(interior_mask))
     exterior = Grid(bbox[0, :], Nx, bbox[1, :], Ny, mask=grid.reshape(exterior_mask))
+    # should use interior.mask & exterior.mask instead of interior_mask & exterior_mask
     return Domain(
         bbox, bbox_border, grid, interior, exterior, interior_mask, exterior_mask
     )
 
 
-def boundary_to_dipoles(
-    boundary: GSB, tau: np.ndarray
+def solve_for_dipoles(
+    boundary: GSB, transform: Callable = lambda t: t
 ) -> tuple[np.ndarray, np.ndarray]:
+    """
+    Solve the Laplace equation for the unit disk coordinates xi and eta.
+
+    Parameters
+    ----------
+    boundary
+        The boundary object representing the unit disk boundary.
+    transform : optional
+        The transformation function to apply to the boundary parametrization.
+        $t \mapsto t'(t)$, $t,t' \in [0, 2\pi)$, monotonically increasing.
+        Default is the identity.
+
+    Returns
+    -------
+    A tuple containing the dipole charges for xi and eta at the boundary points.
+    """
     DLP = Laplace_Layer_Singular_Form(boundary, ifdipole=True)
     A = -0.5 * np.eye(boundary.N) + DLP
-    h_xi = np.cos(tau)
-    h_eta = np.sin(tau)
+    h_xi = np.cos(transform(boundary.t))
+    h_eta = np.sin(transform(boundary.t))
     d_xi = np.linalg.solve(A, h_xi)
     d_eta = np.linalg.solve(A, h_eta)
     return d_xi, d_eta
@@ -166,8 +183,8 @@ def evaluate_dipole(
 
 def solve_for_pointset(
     boundary: GSB,
-    tau: np.ndarray,
     pointset: PointSet | tuple[np.ndarray, np.ndarray] | np.ndarray,
+    bc_transform: Callable = lambda t: t,
     **kwargs,
 ):
     if isinstance(pointset, PointSet):
@@ -180,7 +197,7 @@ def solve_for_pointset(
         pointset = PointSet(x=pointset[..., 0], y=pointset[..., 1])
     else:
         raise ValueError(f"pointset {pointset!r} is not understood")
-    d_xi, d_eta = boundary_to_dipoles(boundary, tau)
+    d_xi, d_eta = solve_for_dipoles(boundary, bc_transform)
     xi, xi_dx, xi_dy = evaluate_dipole(boundary, pointset, d_xi, **kwargs)
     eta, eta_dx, eta_dy = evaluate_dipole(boundary, pointset, d_eta, **kwargs)
     return Coordinates(xi, eta, xi_dx, xi_dy, eta_dx, eta_dy)
