@@ -45,9 +45,9 @@ class ZernikeBase(Mapping, Sequence):
         """
         if indexing not in ["ansi", "fringe"]:
             raise ValueError("The indexing scheme must be either 'ansi' or 'fringe'.")
-        if indexing == "ansi" and not L >= M >= 0:
+        if indexing == "ansi" and M is not None and not L >= M >= 0:
             raise ValueError("'ansi' ZernikeBase requires L >= M >= 0.")
-        if indexing == "fringe" and not L / 2 >= M >= 0:
+        if indexing == "fringe" and M is not None and not L / 2 >= M >= 0:
             raise ValueError("'fringe' ZernikeBase requires L / 2 >= M >= 0.")
 
         self.L = L
@@ -73,26 +73,70 @@ class ZernikeBase(Mapping, Sequence):
 
     def eval(self, x: float | np.ndarray, y: float | np.ndarray):
         """Evaluate the Zernike polynomials at the given coordinates."""
-        if isinstance(x, np.ndarray) and isinstance(y, np.ndarray):
-            # ToDo: better with try/except to support numpy-like arrays?
-            if x.shape != y.shape:
-                raise ValueError("x and y must have the same shape.")
-            out = np.empty((self.size, x.size), dtype=float)
-            for k, poly in enumerate(self.values()):
-                out[k, :] = poly.eval(x.flatten(), y.flatten())
-            return out
-        return np.array([poly.eval(x, y) for poly in self.values()])
+        x, y = np.broadcast_arrays(x, y)
+        out = np.empty((self.size, *x.shape), dtype=float)
+        for k, poly in enumerate(self.values()):
+            out[k, ...] = poly.eval(x, y)
+        return out
 
     def eval_sym(self, x: float | np.ndarray, y: float | np.ndarray):
         """Evaluate the Zernike polynomials symbolically at the given coordinates."""
-        if isinstance(x, np.ndarray) and isinstance(y, np.ndarray):
-            if x.shape != y.shape:
-                raise ValueError("x and y must have the same shape.")
-            out = np.empty((self.size, x.size), dtype=float)
-            for k, poly in enumerate(self.values()):
-                out[k, :] = poly.eval_sym(x.flatten(), y.flatten())
-            return out
-        return np.array([poly.eval_sym(x, y) for poly in self.values()])
+        x, y = np.broadcast_arrays(x, y)
+        out = np.empty((self.size, *x.shape), dtype=float)
+        for k, poly in enumerate(self.values()):
+            out[k, ...] = poly.eval_sym(x, y)
+        return out
+
+    @property
+    def interpolation_points_rt(self):
+        """Get collocation points on the unit disc.
+
+        See https://arxiv.org/pdf/1511.00449.pdf for an analysis of different collocation nodes, here we use a simple set, that does not optimize the lebesque constant...
+        They say its not a good idea to include the boundary points at rho=1, but we want to do this here, as we want the boundary to be represented exactly.
+
+        FOR NOW, interpolation points are only given for a triangular ZernikeBase, i.e. L = M, ansi!
+
+        Radially, its Chebychev-Lobatto points defined on [-1, 1], evaluated on the half interval rho=[0, 1], of degree M. so its nr = M // 2 + 1 points
+        Poloidally, its equidistant, with nt[i] = 2 * M + 1 - 4 * i points at the rho[i]-position, and then always 4 less on the inner points.
+        Must lead to number of points K = (M + 1) * (M + 2) // 2
+
+        M = 1, K =  3: nr = 1, nt =  3
+        M = 2, K =  6: nr = 2, nt =  5, 1
+        M = 3, K = 10: nr = 2, nt =  7, 3
+        M = 4, K = 15: nr = 3, nt =  9, 5, 1
+        M = 5, K = 21: nr = 3, nt = 11, 7, 3
+        M = 6, K = 28: nr = 4, nt = 13, 9, 5, 1
+
+        rhoIP = cos(( i / M) * pi), i = 0 ... M // 2
+        """
+        if self.indexing != "ansi" or self.L != self.M:
+            raise NotImplementedError(
+                "Interpolation points are only implemented for a triangular ZernikeBase, i.e. 'ansi' indexing with L = M."
+            )
+
+        K = (self.M + 1) * (self.M + 2) // 2
+        r, t = np.zeros((2, K))
+
+        # Chebychev-Lobatto points on [-1, 1], evaluated on the half interval rho=[0, 1] of degree M.
+        nr = self.M // 2 + 1
+        r1d = np.cos((np.arange(nr) * np.pi) / self.M)
+        # possible correction:
+        # rho1d[i] = 1.160 * rho1d[i] -0.765 * rho1d[i]**2 + 0.605 * rho1d[i]**3
+
+        k = 0
+        for i, ri in enumerate(r1d):
+            nt = 2 * self.M + 1 - 4 * i
+            r[k : k + nt] = ri
+            t[k : k + nt] = np.linspace(0, 2 * np.pi, nt, endpoint=False)
+            k += nt
+        assert k == K
+        return r, t
+
+    @property
+    def interpolation_points(self):
+        r, t = self.interpolation_points_rt
+        x, y = r * np.cos(t), r * np.sin(t)
+        return np.stack((x, y), axis=0)
 
     def __getitem__(self, key: int | tuple[int, int]):
         """Return the Zernike polynomial with indices (l, m) or the k-th polynomial in the base."""
@@ -165,21 +209,36 @@ class ZernikePolynomial:
         # --- Construct the Zernike polynomial --- #
         self.symbolic_rt = self._polynomial_rt(l, m)
         self.symbolic = self._polynomial_rt_to_xy(self.symbolic_rt)
-        self.eval = sym.lambdify((self.x, self.y), sym.horner(self.symbolic), "numpy")
+        self._eval = sym.lambdify((self.x, self.y), sym.horner(self.symbolic), "numpy")
 
         # --- square of the L2 norm --- #
         divisor = (l + 1) * (1 + 1 * (m != 0))
         self.symbolic_norm2 = sym.pi / divisor
         self.norm2 = np.pi / divisor
 
+    def eval(self, x: float | np.ndarray, y: float | np.ndarray):
+        """Evaluate the Zernike Polynomial."""
+        x, y = np.broadcast_arrays(x, y)
+        out = self._eval(x, y)
+        out = np.broadcast_to(out, x.shape)
+        if issubclass(out.dtype.type, np.integer):
+            out = out.astype(float)
+        if out.size == 1:
+            return out.item()
+        return out
+
     def eval_sym(self, x: float | np.ndarray, y: float | np.ndarray):
         """Evaluate the Zernike Polynomial symbolically."""
-        if isinstance(x, np.ndarray) and isinstance(y, np.ndarray):
-            out = np.empty(x.size, dtype=float)
-            for i, (x, y) in enumerate(zip(x.flatten(), y.flatten())):
-                out[i] = self.symbolic.evalf(subs={self.x: x, self.y: y})
-            return out
-        return self.symbolic.evalf(subs={self.x: x, self.y: y})
+        x, y = np.broadcast_arrays(x, y)
+        out = np.empty(x.size, dtype=float)
+
+        for i, (xi, yi) in enumerate(zip(x.flatten(), y.flatten())):
+            out[i] = self.symbolic.evalf(subs={self.x: xi, self.y: yi})
+
+        out = out.reshape(x.shape)
+        if out.size == 1:
+            return out.item()
+        return out
 
     def __eq__(self, other):
         if isinstance(other, self.__class__):

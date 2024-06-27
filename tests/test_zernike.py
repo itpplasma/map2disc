@@ -50,7 +50,7 @@ from map2disc.zernike import ZernikeBase, ZernikePolynomial, disc_integral
 
 # === Fixtures === #
 
-params_poly = [(3, 3), (3, -3), (8, 4), (8, -4), (8, 0)]
+params_poly = [(0, 0), (1, 1), (3, 3), (3, -3), (8, 4), (8, -4), (8, 0)]
 params_poly_invalid = [(3, 2), (3, -2), (8, 5), (8, -5), (4, 6), (4, -6)]
 
 
@@ -65,6 +65,10 @@ def poly(request):
 
 params_base = [(3, 3, "ansi"), (8, 3, "ansi"), (8, 3, "fringe")]
 params_base_invalid = [(3, 3, "fringe")]
+params_base_defaults = [
+    (dict(L=3), 3, 3, "ansi"),
+    (dict(L=3, indexing="fringe"), 3, 1, "fringe"),
+]
 
 
 @pytest.fixture(
@@ -92,21 +96,26 @@ def test_poly_invalid(l, m):
 
 def test_poly_symbolic(poly):
     """Check the symbolic expressions"""
-    from map2disc.zernike import x, y
-
     assert isinstance(poly.symbolic, sym.Expr)
-    assert poly.symbolic.free_symbols == {x, y}
+    if poly.l == 0:
+        assert len(poly.symbolic.free_symbols) == 0
+    elif (poly.l, poly.m) == (1, 1):
+        assert poly.symbolic.free_symbols == {poly.x}
+    elif (poly.l, poly.m) == (1, -1):
+        assert poly.symbolic.free_symbols == {poly.y}
+    else:
+        assert poly.symbolic.free_symbols == {poly.x, poly.y}
 
 
 def test_poly_symbolic_rt(poly):
     """Check the symbolic expressions in radial coordinates"""
-    from map2disc.zernike import r, t
-
     assert isinstance(poly.symbolic_rt, sym.Expr)
-    if poly.m == 0:
-        assert poly.symbolic_rt.free_symbols == {r}
+    if poly.l == 0:
+        assert len(poly.symbolic_rt.free_symbols) == 0
+    elif poly.m == 0:
+        assert poly.symbolic_rt.free_symbols == {poly.r}
     else:
-        assert poly.symbolic_rt.free_symbols == {r, t}
+        assert poly.symbolic_rt.free_symbols == {poly.r, poly.t}
 
 
 def test_poly_norm(poly):
@@ -118,19 +127,27 @@ def test_poly_norm(poly):
     )
 
 
-def test_poly_eval(poly):
+def test_poly_eval_scalar(poly):
     n = 10
     x, y = np.random.random((2, n))
     for i in range(n):
         assert abs(poly.eval(x[i], y[i]) - poly.eval_sym(x[i], y[i])) < 1e-10
-        assert type(poly.eval(x[i], y[i])) is np.float64
+        assert type(poly.eval(x[i], y[i])) is float
         assert type(poly.eval(float(x[i]), float(y[i]))) is float
-        assert type(poly.eval_sym(x[i], y[i])) is sym.Float
-    assert np.allclose(poly.eval(x, y), poly.eval_sym(x, y))
+        assert type(poly.eval_sym(x[i], y[i])) is float
+
+
+@pytest.mark.parametrize(
+    "xy",
+    [np.random.random((2, 10)), np.random.random((2, 10, 12))],
+    ids=["10", "10x12"],
+)
+def test_poly_eval_array(poly, xy):
+    x, y = xy
     assert poly.eval(x, y).shape == x.shape
+    assert poly.eval(x, y).dtype == float
+    assert np.allclose(poly.eval(x, y), poly.eval_sym(x, y))
 
-
-# def test_poly_coef(poly):
 
 # === Base === #
 
@@ -175,19 +192,32 @@ def test_base_orthogonality():
                 ).is_zero
 
 
+def test_base_invalid_args():
+    with pytest.raises(TypeError):
+        base = ZernikeBase()
+
+
 @pytest.mark.parametrize("l, m, idx", params_base_invalid)
 def test_base_invalid(l, m, idx):
     with pytest.raises(ValueError):
         base = ZernikeBase(l, m, idx)
 
 
-def test_base_eval(base):
-    n = 10
-    x, y = np.random.random((2, n))
-    for i in range(n):
-        assert np.all(abs(base.eval(x[i], y[i]) - base.eval_sym(x[i], y[i])) < 1e-10)
+@pytest.mark.parametrize("kwargs, L, M, idx", params_base_defaults)
+def test_base_defaults(kwargs, L, M, idx):
+    base = ZernikeBase(**kwargs)
+    assert (base.L, base.M, base.indexing) == (L, M, idx)
+
+
+@pytest.mark.parametrize(
+    "xy",
+    [np.random.random((2, 10)), np.random.random((2, 10, 12))],
+    ids=["10", "10x12"],
+)
+def test_base_eval(base, xy):
+    x, y = xy
+    assert base.eval(x, y).shape == (base.size, *x.shape)
     assert np.allclose(base.eval(x, y), base.eval_sym(x, y))
-    assert base.eval(x, y).shape == (base.size, n)
 
 
 def test_base_iter(base):
@@ -195,3 +225,11 @@ def test_base_iter(base):
     assert base.size == len([(l, m) for l, m in base.keys()])
     assert base.size == len([poly for poly in base.values()])
     assert base.size == len([(l, m, poly) for (l, m), poly in base.items()])
+
+
+def test_base_IP():
+    base = ZernikeBase(3)
+    r, t = base.interpolation_points_rt
+    x, y = base.interpolation_points
+    assert np.allclose(r, np.sqrt(x**2 + y**2))
+    assert np.allclose(t, np.arctan2(y, x) % (2 * np.pi))
