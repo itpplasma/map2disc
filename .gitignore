@@ -8,3 +8,7 @@ dist
 
 # --- IDEs --- #
 .vscode
+
+# --- CI --- #
+# the cache for pip in the CI pipeline, otherwise included in the sdist
+.cache-pip
