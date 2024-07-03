@@ -216,7 +216,7 @@ def test_base_defaults(kwargs, L, M, idx):
 )
 def test_base_eval(base, xy):
     x, y = xy
-    assert base.eval(x, y).shape == (base.size, *x.shape)
+    assert base.eval(x, y).shape == (*x.shape, base.size)
     assert np.allclose(base.eval(x, y), base.eval_sym(x, y))
 
 
@@ -231,5 +231,13 @@ def test_base_IP():
     base = ZernikeBase(3)
     r, t = base.interpolation_points_rt
     x, y = base.interpolation_points
+    xi, yi = base.interpolation_points_interior
+    tb = base.interpolation_points_boundary_t
+    # flatten r, t
+    r = [np.full_like(ti, ri) for ri, ti in zip(r, t)]
+    r, t = np.concatenate(r), np.concatenate(t)
     assert np.allclose(r, np.sqrt(x**2 + y**2))
     assert np.allclose(t, np.arctan2(y, x) % (2 * np.pi))
+    assert np.allclose(xi, x[2 * base.M + 1 :])
+    assert np.allclose(yi, y[2 * base.M + 1 :])
+    assert np.allclose(tb, np.linspace(0, 2 * np.pi, 2 * base.M + 1, endpoint=False))

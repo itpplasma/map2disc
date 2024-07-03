@@ -27,6 +27,15 @@ Domain = namedtuple(
 )
 
 
+Dipoles = namedtuple(
+    "Dipoles",
+    (
+        "xi",
+        "eta",
+    ),
+)
+
+
 @dataclass
 class Coordinates:
     xi: np.ndarray

@@ -72,24 +72,39 @@ class ZernikeBase(Mapping, Sequence):
         self.size = len(self._base)
 
     def eval(self, x: float | np.ndarray, y: float | np.ndarray):
-        """Evaluate the Zernike polynomials at the given coordinates."""
+        """Evaluate the Zernike polynomials at the given cartesian coordinates."""
         x, y = np.broadcast_arrays(x, y)
-        out = np.empty((self.size, *x.shape), dtype=float)
+        out = np.empty((*x.shape, self.size), dtype=float)
         for k, poly in enumerate(self.values()):
-            out[k, ...] = poly.eval(x, y)
+            out[..., k] = poly.eval(x, y)
         return out
 
     def eval_sym(self, x: float | np.ndarray, y: float | np.ndarray):
-        """Evaluate the Zernike polynomials symbolically at the given coordinates."""
+        """Evaluate the Zernike polynomials symbolically at the given cartesian coordinates."""
         x, y = np.broadcast_arrays(x, y)
-        out = np.empty((self.size, *x.shape), dtype=float)
+        out = np.empty((*x.shape, self.size), dtype=float)
         for k, poly in enumerate(self.values()):
-            out[k, ...] = poly.eval_sym(x, y)
+            out[..., k] = poly.eval_sym(x, y)
         return out
+
+    def eval_rt(self, r: float | np.ndarray, t: float | np.ndarray):
+        """Evaluate the Zernike polynomials at the given polar coordinates."""
+        r, t = np.broadcast_arrays(r, t)
+        x, y = r * np.cos(t), r * np.sin(t)
+        return self.eval(x, y)
+
+    def eval_grad(self, x: float | np.ndarray, y: float | np.ndarray):
+        """Evaluate the gradient of the Zernike polynomials at the given cartesian coordinates."""
+        x, y = np.broadcast_arrays(x, y)
+        dx = np.empty((*x.shape, self.size), dtype=float)
+        dy = np.empty((*x.shape, self.size), dtype=float)
+        for k, poly in enumerate(self.values()):
+            dx[..., k], dy[..., k] = poly.eval_grad(x, y)
+        return dx, dy
 
     @property
     def interpolation_points_rt(self):
-        """Get collocation points on the unit disc.
+        """Get collocation points on the unit disc, structured in terms of radial and poloidal coordinates.
 
         See https://arxiv.org/pdf/1511.00449.pdf for an analysis of different collocation nodes, here we use a simple set, that does not optimize the lebesque constant...
         They say its not a good idea to include the boundary points at rho=1, but we want to do this here, as we want the boundary to be represented exactly.
@@ -115,28 +130,43 @@ class ZernikeBase(Mapping, Sequence):
             )
 
         K = (self.M + 1) * (self.M + 2) // 2
-        r, t = np.zeros((2, K))
 
         # Chebychev-Lobatto points on [-1, 1], evaluated on the half interval rho=[0, 1] of degree M.
         nr = self.M // 2 + 1
-        r1d = np.cos((np.arange(nr) * np.pi) / self.M)
+        r = np.cos((np.arange(nr) * np.pi) / self.M)
         # possible correction:
         # rho1d[i] = 1.160 * rho1d[i] -0.765 * rho1d[i]**2 + 0.605 * rho1d[i]**3
 
-        k = 0
-        for i, ri in enumerate(r1d):
+        t = []
+        for i in range(r.size):
             nt = 2 * self.M + 1 - 4 * i
-            r[k : k + nt] = ri
-            t[k : k + nt] = np.linspace(0, 2 * np.pi, nt, endpoint=False)
-            k += nt
-        assert k == K
+            t.append(np.linspace(0, 2 * np.pi, nt, endpoint=False))
+
+        assert sum([ti.size for ti in t]) == K
         return r, t
 
     @property
     def interpolation_points(self):
         r, t = self.interpolation_points_rt
+        # flatten r & t
+        r = [np.full_like(ti, ri) for ri, ti in zip(r, t)]
+        r, t = np.concatenate(r), np.concatenate(t)
         x, y = r * np.cos(t), r * np.sin(t)
         return np.stack((x, y), axis=0)
+
+    @property
+    def interpolation_points_interior(self):
+        r, t = self.interpolation_points_rt
+        # flatten r & t
+        r = [np.full_like(ti, ri) for ri, ti in zip(r, t)]
+        r, t = np.concatenate(r[1:]), np.concatenate(t[1:])
+        x, y = r * np.cos(t), r * np.sin(t)
+        return np.stack((x, y), axis=0)
+
+    @property
+    def interpolation_points_boundary_t(self):
+        r, t = self.interpolation_points_rt
+        return t[0]
 
     def __getitem__(self, key: int | tuple[int, int]):
         """Return the Zernike polynomial with indices (l, m) or the k-th polynomial in the base."""
@@ -210,6 +240,12 @@ class ZernikePolynomial:
         self.symbolic_rt = self._polynomial_rt(l, m)
         self.symbolic = self._polynomial_rt_to_xy(self.symbolic_rt)
         self._eval = sym.lambdify((self.x, self.y), sym.horner(self.symbolic), "numpy")
+        self._eval_dx = sym.lambdify(
+            (self.x, self.y), sym.diff(self.symbolic, self.x), "numpy"
+        )
+        self._eval_dy = sym.lambdify(
+            (self.x, self.y), sym.diff(self.symbolic, self.y), "numpy"
+        )
 
         # --- square of the L2 norm --- #
         divisor = (l + 1) * (1 + 1 * (m != 0))
@@ -240,7 +276,21 @@ class ZernikePolynomial:
             return out.item()
         return out
 
+    def eval_grad(self, x: float | np.ndarray, y: float | np.ndarray):
+        """Evaluate the gradient of the Zernike Polynomial."""
+        x, y = np.broadcast_arrays(x, y)
+        dx = np.broadcast_to(self._eval_dx(x, y), x.shape)
+        if issubclass(dx.dtype.type, np.integer):
+            dx = dx.astype(float)
+        dy = np.broadcast_to(self._eval_dy(x, y), y.shape)
+        if issubclass(dy.dtype.type, np.integer):
+            dy = dy.astype(float)
+        if x.size == 1:
+            return dx.item(), dy.item()
+        return dx, dy
+
     def __eq__(self, other):
+        """Equality operator for Zernike Polynomials."""
         if isinstance(other, self.__class__):
             return self.l == other.l and self.m == other.m
         return False

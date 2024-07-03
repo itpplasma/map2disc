@@ -24,7 +24,7 @@ from pybie2d.boundaries.global_smooth_boundary.laplace_close_quad import (
     Compensated_Laplace_Apply,
 )
 
-from .types import Domain, Coordinates
+from .types import Domain, Dipoles, Coordinates
 
 # === CORE FUNCTIONS === #
 
@@ -115,9 +115,7 @@ def get_domain(boundary: GSB, Nx: int, Ny: int, border: float = 1.1) -> Domain:
     )
 
 
-def solve_for_dipoles(
-    boundary: GSB, transform: Callable = lambda t: t
-) -> tuple[np.ndarray, np.ndarray]:
+def solve_for_dipoles(boundary: GSB, transform: Callable = lambda t: t) -> Dipoles:
     """
     Solve the Laplace equation for the unit disk coordinates xi and eta.
 
@@ -140,7 +138,7 @@ def solve_for_dipoles(
     h_eta = np.sin(transform(boundary.t))
     d_xi = np.linalg.solve(A, h_xi)
     d_eta = np.linalg.solve(A, h_eta)
-    return d_xi, d_eta
+    return Dipoles(d_xi, d_eta)
 
 
 def evaluate_dipole(
@@ -181,12 +179,14 @@ def evaluate_dipole(
     return u, udx, udy
 
 
-def solve_for_pointset(
+def evaluate_dipoles(
     boundary: GSB,
+    dipoles: Dipoles | tuple[np.ndarray, np.ndarray],
     pointset: PointSet | tuple[np.ndarray, np.ndarray] | np.ndarray,
-    bc_transform: Callable = lambda t: t,
     **kwargs,
 ):
+    if not isinstance(dipoles, Dipoles):
+        dipoles = Dipoles(*dipoles)
     if isinstance(pointset, PointSet):
         pass
     elif isinstance(pointset, tuple):
@@ -197,10 +197,19 @@ def solve_for_pointset(
         pointset = PointSet(x=pointset[..., 0], y=pointset[..., 1])
     else:
         raise ValueError(f"pointset {pointset!r} is not understood")
-    d_xi, d_eta = solve_for_dipoles(boundary, bc_transform)
-    xi, xi_dx, xi_dy = evaluate_dipole(boundary, pointset, d_xi, **kwargs)
-    eta, eta_dx, eta_dy = evaluate_dipole(boundary, pointset, d_eta, **kwargs)
+    xi, xi_dx, xi_dy = evaluate_dipole(boundary, pointset, dipoles.xi, **kwargs)
+    eta, eta_dx, eta_dy = evaluate_dipole(boundary, pointset, dipoles.eta, **kwargs)
     return Coordinates(xi, eta, xi_dx, xi_dy, eta_dx, eta_dy)
+
+
+def solve_for_pointset(
+    boundary: GSB,
+    pointset: PointSet | tuple[np.ndarray, np.ndarray] | np.ndarray,
+    bc_transform: Callable = lambda t: t,
+    **kwargs,
+):
+    dipoles = solve_for_dipoles(boundary, bc_transform)
+    return evaluate_dipoles(boundary, dipoles, pointset, **kwargs)
 
 
 def inverse_interpolate(
@@ -268,35 +277,3 @@ def inverse_newton(
         if not active.any():
             break
     return xy
-
-
-# === PLOTTING === #
-
-
-def contour_theta(grid, theta, ax=None, levels=12, colors="C0", **kwargs):
-    """Plot contourlines of the theta angle with matplotlib.
-
-    Plots the contourlines twice with a shift to avoid the discontinuity at 0.
-    """
-    # --- parse arguments --- #
-    if isinstance(levels, int):
-        levels = np.linspace(0, 2 * np.pi, levels, endpoint=False)
-    kwargs = dict(levels=levels, colors=colors) | kwargs
-    if ax is None:
-        import matplotlib.pyplot as plt
-
-        ax = plt.gca()
-
-    # --- modify theta --- #
-    theta = theta % (2 * np.pi)
-    delta = np.pi / levels.size
-    # shift theta to be within [-delta, 2 * pi - delta]
-    theta = (theta + delta) % (2 * np.pi) - delta
-    theta_neg = theta.copy()
-    theta_neg[theta > delta] = np.nan
-    theta_pos = theta.copy()
-    theta_pos[theta < delta] = np.nan
-
-    # --- plot --- #
-    ax.contour(grid.xg, grid.yg, theta_pos, **kwargs)
-    ax.contour(grid.xg, grid.yg, theta_neg, **kwargs)
