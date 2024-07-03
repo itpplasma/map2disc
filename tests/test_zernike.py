@@ -107,17 +107,6 @@ def test_poly_symbolic(poly):
         assert poly.symbolic.free_symbols == {poly.x, poly.y}
 
 
-def test_poly_symbolic_rt(poly):
-    """Check the symbolic expressions in radial coordinates"""
-    assert isinstance(poly.symbolic_rt, sym.Expr)
-    if poly.l == 0:
-        assert len(poly.symbolic_rt.free_symbols) == 0
-    elif poly.m == 0:
-        assert poly.symbolic_rt.free_symbols == {poly.r}
-    else:
-        assert poly.symbolic_rt.free_symbols == {poly.r, poly.t}
-
-
 def test_poly_norm(poly):
     """Check the L2 norm (?) on the unit disc"""
     assert isinstance(poly.norm2, float)

@@ -18,6 +18,10 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 import sympy as sym
 
+# globals
+
+_polys = {}
+
 
 class ZernikeBase(Mapping, Sequence):
     # ToDo: add required methods for Mapping and Sequence
@@ -216,7 +220,7 @@ class ZernikeBase(Mapping, Sequence):
 class ZernikePolynomial:
     """A Zernike polynomial in the unit disc."""
 
-    x, y, r, t = symbols = sym.symbols("x y r t")
+    x, y, r, t = symbols = sym.symbols("x y r t", real=True)
 
     def __init__(self, l: int, m: int):
         """Initialize the Zernike polynomial.
@@ -237,8 +241,14 @@ class ZernikePolynomial:
         self.m = m
 
         # --- Construct the Zernike polynomial --- #
-        self.symbolic_rt = self._polynomial_rt(l, m)
-        self.symbolic = self._polynomial_rt_to_xy(self.symbolic_rt)
+        # with caching
+        if (l, m) in _polys:
+            self.symbolic = sym.sympify(_polys[l, m], locals={"x": self.x, "y": self.y})
+        else:
+            symbolic_rt = self._polynomial_rt(l, m)
+            self.symbolic = self._polynomial_rt_to_xy(symbolic_rt)
+            _polys[l, m] = str(self.symbolic)  # save to cache
+
         self._eval = sym.lambdify((self.x, self.y), sym.horner(self.symbolic), "numpy")
         self._eval_dx = sym.lambdify(
             (self.x, self.y), sym.diff(self.symbolic, self.x), "numpy"
@@ -378,3 +388,35 @@ def disc_integral(phi_a: sym.Expr, phi_b: sym.Expr, coords: Literal["xy", "rt"] 
     return sym.integrate(
         (sym.integrate(phi_a * phi_b * r, (r, 0, 1))), (t, 0, 2 * sym.pi)
     )
+
+
+def _save_cache(path="zernike_base_cached.json"):
+    """
+    Dictionary of Zernike polynomial base, with polynomiall basis functions phi_ml(x,y) and each with its norm^2.
+    exported to json
+    each polynomial basis function has a key being the index
+    * `'(l,m)'` as a list
+    * `norm2` (diagonal entry of the mass matrix) as a str expression (can be put into sympify)
+    * the polynomial in x,y as a str expression (can be put into sympify)
+           })
+    """
+    import json
+
+    poly_list = []
+    for (l, m), zpoly in _polys.items():
+        # test
+        # expr=sym.sympify(str(zpoly.symbolic), locals={"x":zpoly.x,"y":zpoly.y})
+        # assert (sym.simplify(expr-zpoly.symbolic)).is_zero
+        poly_list.append({"(l,m)": [l, m], "poly": str(zpoly)})
+    with open(path, "w") as f:
+        json.dump(poly_list, f, indent=2)
+
+
+def _load_cache(path="zernike_base_cached.json"):
+    import json
+
+    with open(path, "r") as f:
+        poly_list = json.load(f)
+    for zpoly in poly_list:
+        l, m = zpoly["(l,m)"]
+        _polys[l, m] = zpoly["poly"]
