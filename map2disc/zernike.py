@@ -242,21 +242,25 @@ class ZernikePolynomial:
 
         # --- Construct the Zernike polynomial --- #
         # with caching
-        if (l, m) in _polys:
-            self.symbolic = sym.sympify(_polys[l, m], locals={"x": self.x, "y": self.y})
+        if (l,m,0,0) in _polys:
+            self.symbolic = sym.sympify(_polys[l, m,0,0], locals={"x": self.x, "y": self.y})
+        if (l,m,1,0) in _polys:
+            self.dx_symbolic = sym.sympify(_polys[l, m,1,0], locals={"x": self.x, "y": self.y})
+        if (l,m,0,1) in _polys:
+            self.dy_symbolic = sym.sympify(_polys[l, m,0,1], locals={"x": self.x, "y": self.y})
         else:
             symbolic_rt = self._polynomial_rt(l, m)
-            self.symbolic = self._polynomial_rt_to_xy(symbolic_rt)
-            _polys[l, m] = str(self.symbolic)  # save to cache
-
-        self._eval = sym.lambdify((self.x, self.y), sym.horner(self.symbolic), "numpy")
-        self._eval_dx = sym.lambdify(
-            (self.x, self.y), sym.diff(self.symbolic, self.x), "numpy"
-        )
-        self._eval_dy = sym.lambdify(
-            (self.x, self.y), sym.diff(self.symbolic, self.y), "numpy"
-        )
-
+            self.symbolic = sym.horner(self._polynomial_rt_to_xy(symbolic_rt)) # horner sorting for fast /accurate lambdify to numpy
+            self.dx_symbolic = sym.horner(sym.diff(self.symbolic,self.x))
+            self.dy_symbolic = sym.horner(sym.diff(self.symbolic,self.y))
+            _polys[l, m,0,0]= str(self.symbolic),  # save to cache
+            _polys[l, m,1,0]= str(self.dx_symbolic),
+            _polys[l, m,0,1]= str(self.dy_symbolic),
+            
+        self._eval = sym.lambdify((self.x, self.y), self.symbolic, "numpy")
+        self._eval_dx = sym.lambdify((self.x, self.y), self.dx_symbolic, "numpy")
+        self._eval_dy = sym.lambdify((self.x, self.y), self.dy_symbolic, "numpy")
+        
         # --- square of the L2 norm --- #
         divisor = (l + 1) * (1 + 1 * (m != 0))
         self.symbolic_norm2 = sym.pi / divisor
@@ -403,11 +407,11 @@ def _save_cache(path="zernike_base_cached.json"):
     import json
 
     poly_list = []
-    for (l, m), zpoly in _polys.items():
+    for (l, m,dx,dy), zpoly in _polys.items():
         # test
         # expr=sym.sympify(str(zpoly.symbolic), locals={"x":zpoly.x,"y":zpoly.y})
         # assert (sym.simplify(expr-zpoly.symbolic)).is_zero
-        poly_list.append({"(l,m)": [l, m], "poly": str(zpoly)})
+        poly_list.append({"(l,m,dx,dy)": [l, m,dx,dy],"poly": str(zpoly)})
     with open(path, "w") as f:
         json.dump(poly_list, f, indent=2)
 
@@ -418,5 +422,8 @@ def _load_cache(path="zernike_base_cached.json"):
     with open(path, "r") as f:
         poly_list = json.load(f)
     for zpoly in poly_list:
-        l, m = zpoly["(l,m)"]
-        _polys[l, m] = zpoly["poly"]
+
+        l, m, dx, dy = zpoly["(l,m,dx,dy)"]
+        _polys[l, m,dx,dy]=zpoly["poly"]
+    
+    
