@@ -119,11 +119,17 @@ def test_poly_norm(poly):
 def test_poly_eval_scalar(poly):
     n = 10
     x, y = np.random.random((2, n))
+    r, t = np.sqrt(x**2+y**2),np.arctan2(y, x)
     for i in range(n):
-        assert abs(poly.eval(x[i], y[i]) - poly.eval_sym(x[i], y[i])) < 1e-10
-        assert type(poly.eval(x[i], y[i])) is float
+        res_sym=poly.eval_sym(x[i], y[i])
+        res_np = poly.eval(x[i], y[i])
+        assert type(res_np) is float
+        assert type(res_sym) is float
         assert type(poly.eval(float(x[i]), float(y[i]))) is float
-        assert type(poly.eval_sym(x[i], y[i])) is float
+        assert abs(res_np - res_sym) < 1e-12
+        assert abs(poly._eval_r(r[i])*poly._eval_t(t[i]) - res_np) < 1e-12
+        assert abs(poly.eval_rt(r[i], t[i]) - res_np) < 1e-12
+
 
 
 @pytest.mark.parametrize(
@@ -208,7 +214,35 @@ def test_base_eval(base, xy):
     assert base.eval(x, y).shape == (*x.shape, base.size)
     assert np.allclose(base.eval(x, y), base.eval_sym(x, y))
 
+def test_base_eval_all(base):
+    r, t =np.linspace(0.01,1.,5),np.linspace(-np.pi,np.pi,5,endpoint=False)
+    rg,tg = np.meshgrid(r,t, indexing="ij")
+    xg, yg = rg*np.cos(tg), rg*np.sin(tg)
+    res_sym=base.eval_sym(xg, yg)
+    res_np = base.eval(xg, yg)
+    assert np.allclose(res_np,res_sym)
+    res_rt = base.eval_rt(rg,tg)
+    assert np.allclose(res_rt,res_np)
+    res_rt_1d = base.eval_rt_1d(r,t)
+    assert np.allclose(res_rt_1d,res_rt)
 
+
+def test_base_eval_grad_all(base):
+    r, t =np.linspace(0.02,1.,4),np.linspace(0,2*np.pi,6,endpoint=False)
+    rg,tg = np.meshgrid(r,t, indexing="ij")
+    xg, yg = rg*np.cos(tg), rg*np.sin(tg)
+    res_dx_sym, res_dy_sym=base.eval_grad_sym(xg, yg)
+    res_dx_np, res_dy_np = base.eval_grad(xg, yg)
+    assert np.allclose(res_dx_np,res_dx_sym)
+    assert np.allclose(res_dy_np,res_dy_sym)
+    res_dx_rt, res_dy_rt = base.eval_grad_rt(rg,tg)
+    assert np.allclose(res_dx_rt,res_dx_np)
+    assert np.allclose(res_dy_rt,res_dy_np)
+    res_dx_rt, res_dy_rt = base.eval_grad_rt_1d(r,t)
+    assert np.allclose(res_dx_rt,res_dx_np)
+    assert np.allclose(res_dy_rt,res_dy_np)
+    
+    
 def test_base_iter(base):
     assert base.size == len([(l, m) for l, m in base])
     assert base.size == len([(l, m) for l, m in base.keys()])
