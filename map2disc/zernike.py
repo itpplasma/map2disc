@@ -11,16 +11,15 @@ and then the Zernike-Fourier base is computed as
 $Z^m_l(\rho,\theta)= R^{|m|}_l(\rho)\left \{ \begin{array}{ll} \cos(m \theta) & m \geq 0 \\ \sin(|m| \theta) & m < 0 \end{array}  \right.$
 """
 
-from typing import Literal
+from typing import Literal, Callable, Any
 from collections import OrderedDict
 from collections.abc import Mapping, Sequence
+from pathlib import Path
+import yaml
+import logging
 
 import numpy as np
 import sympy as sym
-
-# globals
-
-_polys = {}
 
 
 class ZernikeBase(Mapping, Sequence):
@@ -63,6 +62,7 @@ class ZernikeBase(Mapping, Sequence):
         self.indexing = indexing
 
         # --- Construct the Zernike polynomials --- #
+        ZernikePolynomial.load_cache()
         self._base = OrderedDict()
         for l in range(0, self.L + 1):
             for m in range(-l, l + 1, 2):
@@ -71,6 +71,7 @@ class ZernikeBase(Mapping, Sequence):
                 if indexing == "fringe" and abs(m) + l > L:
                     continue
                 self._base[l, m] = ZernikePolynomial(l, m)
+        ZernikePolynomial.save_cache()
 
         self.size = len(self._base)
 
@@ -216,7 +217,53 @@ class ZernikeBase(Mapping, Sequence):
         return False
 
 
-class ZernikePolynomial:
+class _ZernikePolynomialMetaclass(type):
+    """Metaclass for caching Zernike polynomials."""
+
+    # cache
+    _cache: dict[tuple[int, int]] = {}
+    _cache_path = Path.home() / ".cache" / "map2disc_zernike_cache.yaml"
+    cache_enabled = True
+
+    # override class instantiation
+    def __call__(cls, l: int, m: int):
+        if not cls.cache_enabled:
+            return super().__call__(l, m)
+
+        if (l, m) not in cls._cache:
+            cls._cache[l, m] = super().__call__(l, m)
+        return cls._cache[l, m]
+
+    @classmethod
+    def save_cache(cls):
+        """Save the Zernike polynomial cache to disk.
+
+        Pickle doesn't work as it cannot serialize sympy.lambdify functions.
+        Dill would be an option but it is not installed by default.
+        """
+        try:
+            data = [poly.to_dict() for poly in cls._cache.values()]
+            with open(cls._cache_path, "w") as f:
+                yaml.dump(data, f)
+        except Exception as e:
+            logging.warning(f"Failed to save Zernike polynomial cache: {e}")
+
+    @classmethod
+    def load_cache(cls):
+        try:
+            with open(cls._cache_path, "r") as f:
+                data = yaml.safe_load(f)
+            for d in data:
+                l, m = d["l"], d["m"]
+                if (l, m) not in cls._cache:
+                    cls._cache[l, m] = ZernikePolynomial.from_dict(d)
+        except FileNotFoundError:
+            pass
+        except Exception as e:
+            logging.warning(f"Failed to load Zernike polynomial cache: {e}")
+
+
+class ZernikePolynomial(metaclass=_ZernikePolynomialMetaclass):
     """A Zernike polynomial in the unit disc."""
 
     x, y, r, t = symbols = sym.symbols("x y r t", real=True)
@@ -240,29 +287,12 @@ class ZernikePolynomial:
         self.m = m
 
         # --- Construct the Zernike polynomial --- #
-        # with caching
-        if (l, m, 0, 0) in _polys:
-            self.symbolic = sym.sympify(
-                _polys[l, m, 0, 0], locals={"x": self.x, "y": self.y}
-            )
-        if (l, m, 1, 0) in _polys:
-            self.dx_symbolic = sym.sympify(
-                _polys[l, m, 1, 0], locals={"x": self.x, "y": self.y}
-            )
-        if (l, m, 0, 1) in _polys:
-            self.dy_symbolic = sym.sympify(
-                _polys[l, m, 0, 1], locals={"x": self.x, "y": self.y}
-            )
-        else:
-            symbolic_rt = self._polynomial_rt(l, m)
-            self.symbolic = sym.horner(
-                self._polynomial_rt_to_xy(symbolic_rt)
-            )  # horner sorting for fast /accurate lambdify to numpy
-            self.dx_symbolic = sym.horner(sym.diff(self.symbolic, self.x))
-            self.dy_symbolic = sym.horner(sym.diff(self.symbolic, self.y))
-            _polys[l, m, 0, 0] = str(self.symbolic)  # save to cache
-            _polys[l, m, 1, 0] = str(self.dx_symbolic)
-            _polys[l, m, 0, 1] = str(self.dy_symbolic)
+        symbolic_rt = self._polynomial_rt(l, m)
+        self.symbolic = sym.horner(
+            self._polynomial_rt_to_xy(symbolic_rt)
+        )  # horner sorting for fast /accurate lambdify to numpy
+        self.dx_symbolic = sym.horner(sym.diff(self.symbolic, self.x))
+        self.dy_symbolic = sym.horner(sym.diff(self.symbolic, self.y))
 
         self._eval = sym.lambdify((self.x, self.y), self.symbolic, "numpy")
         self._eval_dx = sym.lambdify((self.x, self.y), self.dx_symbolic, "numpy")
@@ -272,6 +302,38 @@ class ZernikePolynomial:
         divisor = (l + 1) * (1 + 1 * (m != 0))
         self.symbolic_norm2 = sym.pi / divisor
         self.norm2 = np.pi / divisor
+
+    def to_dict(self) -> dict:
+        return dict(
+            l=self.l,
+            m=self.m,
+            symbolic=str(self.symbolic),
+            dx_symbolic=str(self.dx_symbolic),
+            dy_symbolic=str(self.dy_symbolic),
+        )
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "ZernikePolynomial":
+        self = cls.__new__(cls)
+        self.l = data["l"]
+        self.m = data["m"]
+        self.symbolic = sym.sympify(data["symbolic"], locals={"x": cls.x, "y": cls.y})
+        self.dx_symbolic = sym.sympify(
+            data["dx_symbolic"], locals={"x": cls.x, "y": cls.y}
+        )
+        self.dy_symbolic = sym.sympify(
+            data["dy_symbolic"], locals={"x": cls.x, "y": cls.y}
+        )
+
+        # --- continue with initialization --- #
+        self._eval = sym.lambdify((self.x, self.y), self.symbolic, "numpy")
+        self._eval_dx = sym.lambdify((self.x, self.y), self.dx_symbolic, "numpy")
+        self._eval_dy = sym.lambdify((self.x, self.y), self.dy_symbolic, "numpy")
+
+        divisor = (self.l + 1) * (1 + 1 * (self.m != 0))
+        self.symbolic_norm2 = sym.pi / divisor
+        self.norm2 = np.pi / divisor
+        return self
 
     def eval(self, x: float | np.ndarray, y: float | np.ndarray):
         """Evaluate the Zernike Polynomial."""
@@ -399,36 +461,3 @@ def disc_integral(phi_a: sym.Expr, phi_b: sym.Expr, coords: Literal["xy", "rt"] 
     return sym.integrate(
         (sym.integrate(phi_a * phi_b * r, (r, 0, 1))), (t, 0, 2 * sym.pi)
     )
-
-
-def _save_cache(path="zernike_base_cached.json"):
-    """
-    Dictionary of Zernike polynomial base, with polynomiall basis functions phi_ml(x,y) and each with its norm^2.
-    exported to json
-    each polynomial basis function has a key being the index
-    * `'(l,m)'` as a list
-    * `norm2` (diagonal entry of the mass matrix) as a str expression (can be put into sympify)
-    * the polynomial in x,y as a str expression (can be put into sympify)
-           })
-    """
-    import json
-
-    poly_list = []
-    for (l, m, dx, dy), zpoly in _polys.items():
-        # test
-        # expr=sym.sympify(str(zpoly.symbolic), locals={"x":zpoly.x,"y":zpoly.y})
-        # assert (sym.simplify(expr-zpoly.symbolic)).is_zero
-        poly_list.append({"(l,m,dx,dy)": [l, m, dx, dy], "poly": str(zpoly)})
-    with open(path, "w") as f:
-        json.dump(poly_list, f, indent=2)
-
-
-def _load_cache(path="zernike_base_cached.json"):
-    import json
-
-    with open(path, "r") as f:
-        poly_list = json.load(f)
-    for zpoly in poly_list:
-
-        l, m, dx, dy = zpoly["(l,m,dx,dy)"]
-        _polys[l, m, dx, dy] = zpoly["poly"]

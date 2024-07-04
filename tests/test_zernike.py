@@ -1,47 +1,5 @@
 """Tests for the Zernike polynomial classes in the `zernike` module."""
 
-"""=== Desired behavior ===
-
-    base = zernike.Base(l_max=8, m_max=3, indexing="ansi")
-    base[8, 3] # -> poly object with l=8, m=3
-    base[12] # -> poly object #12, k=12
-    base[8, 3].symbolic # -> sympy
-    base[8, 3].eval()  # -> pass through to lambdify
-    base[8, 3].eval_symb()
-    base[8, 3].norm
-    # base[8, 3].coeffs
-    base.save # / to json / serialize
-    base.symbolic # -> list[sympy obj]
-    base.evals # -> list[lambda]
-    base.eval() # -> matrix[numpy]
-    base.eval_with_coef
-    base.eval_symb # -> matrix[numpy]
-    base.norm # -> array[numpy]
-
-    base.interpolation_points # property (looks like an attribute, is actually a method) -> np.array
-    base.get_interpolation_points()
-    base.get_quadrature(accuracy) # (np.array points, np.array weights)
-    # base.interpolate(f: Callable)
-    base.interpolate(f_IP) # -> coefficients
-    base.project(f_GP, qp, qw, linear_constraint)
-
-    base.project(interior: Callable, boundary: Callable, accuracy)
-    base.project(interior: Callable, accuracy)
-
-    bp = base.boundary_points
-    qp, qw = base.get_quadrature(accuracy)
-    base.project_on_quadrature(f(qp), f(bp), qp, qw, bp)
-    base.project_on_quadrature(f(qp), qp, qw)
-    base[7, 3].project_on_quadrature(f(qp), qp, qw)
-    # advantage: decoupled, explicit
-
-    # === Result ===
-    # => ZernikeBase object = fancy dictionary with methods
-    #   - fixed! only parameters for methods and initialization, no state changes!
-    # => ZernikePolynomial object = struct of sympy/lambda/coefficients + methods
-
-"""
-
 import pytest
 import numpy as np
 import sympy as sym
@@ -52,6 +10,11 @@ from map2disc.zernike import ZernikeBase, ZernikePolynomial, disc_integral
 
 params_poly = [(0, 0), (1, 1), (3, 3), (3, -3), (8, 4), (8, -4), (8, 0)]
 params_poly_invalid = [(3, 2), (3, -2), (8, 5), (8, -5), (4, 6), (4, -6)]
+
+
+@pytest.fixture(autouse=True)
+def disable_cache():
+    ZernikePolynomial.cache_enabled = False
 
 
 @pytest.fixture(
@@ -136,6 +99,39 @@ def test_poly_eval_array(poly, xy):
     assert poly.eval(x, y).shape == x.shape
     assert poly.eval(x, y).dtype == float
     assert np.allclose(poly.eval(x, y), poly.eval_sym(x, y))
+
+
+def test_poly_cache():
+    ZernikePolynomial.cache_enabled = True
+    poly1 = ZernikePolynomial(3, 3)
+    assert poly1 in ZernikePolynomial._cache.values()
+    poly2 = ZernikePolynomial(3, 3)
+    assert poly1 is poly2
+
+
+def test_poly_nocache():
+    # ZernikePolynomial.cache_enabled = False  # default
+    if (3, 3) in ZernikePolynomial._cache:
+        del ZernikePolynomial._cache[3, 3]
+    poly1 = ZernikePolynomial(3, 3)
+    assert poly1 not in ZernikePolynomial._cache.values()
+    poly2 = ZernikePolynomial(3, 3)
+    assert poly1 is not poly2
+    assert poly1 == poly2
+
+
+def test_poly_cache_save():
+    ZernikePolynomial.cache_enabled = True
+    poly1 = ZernikePolynomial(3, 3)
+    assert poly1 in ZernikePolynomial._cache.values()
+    ZernikePolynomial.save_cache()
+    del ZernikePolynomial._cache[3, 3]
+    ZernikePolynomial.load_cache()
+    poly2 = ZernikePolynomial._cache[3, 3]
+    poly3 = ZernikePolynomial(3, 3)
+    assert poly1 is not poly2
+    assert poly1 == poly2
+    assert poly2 is poly3
 
 
 # === Base === #
