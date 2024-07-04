@@ -15,7 +15,6 @@ from typing import Literal, Callable, Any
 from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-import yaml
 import logging
 
 import numpy as np
@@ -442,7 +441,7 @@ class _ZernikePolynomialMetaclass(type):
 
     # cache
     _cache: dict[tuple[int, int]] = {}
-    _cache_path = Path.home() / ".cache" / "map2disc_zernike_cache.yaml"
+    _cache_path = Path.home() / ".cache" / "map2disc_zernike_cache.json"
     cache_enabled = True
 
     # override class instantiation
@@ -454,7 +453,6 @@ class _ZernikePolynomialMetaclass(type):
             cls._cache[l, m] = super().__call__(l, m)
         return cls._cache[l, m]
 
-    @classmethod
     def save_cache(cls):
         """Save the Zernike polynomial cache to disk.
 
@@ -462,21 +460,24 @@ class _ZernikePolynomialMetaclass(type):
         Dill would be an option but it is not installed by default.
         """
         try:
+            import json
+
             data = [poly.to_dict() for poly in cls._cache.values()]
             with open(cls._cache_path, "w") as f:
-                yaml.dump(data, f)
+                json.dump(data, f)
         except Exception as e:
             logging.warning(f"Failed to save Zernike polynomial cache: {e}")
 
-    @classmethod
     def load_cache(cls):
         try:
+            import json
+
             with open(cls._cache_path, "r") as f:
-                data = yaml.safe_load(f)
+                data = json.load(f)
             for d in data:
                 l, m = d["l"], d["m"]
                 if (l, m) not in cls._cache:
-                    cls._cache[l, m] = ZernikePolynomial.from_dict(d)
+                    cls._cache[l, m] = cls.from_dict(d)
         except FileNotFoundError:
             pass
         except Exception as e:

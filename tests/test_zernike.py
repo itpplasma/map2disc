@@ -125,7 +125,8 @@ def test_poly_nocache():
     assert poly1 == poly2
 
 
-def test_poly_cache_save():
+def test_poly_cache_save(tmp_path):
+    ZernikePolynomial._cache_path = tmp_path / ZernikePolynomial._cache_path.name
     ZernikePolynomial.cache_enabled = True
     poly1 = ZernikePolynomial(3, 3)
     assert poly1 in ZernikePolynomial._cache.values()
