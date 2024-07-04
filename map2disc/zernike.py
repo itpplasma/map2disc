@@ -24,7 +24,6 @@ _polys = {}
 
 
 class ZernikeBase(Mapping, Sequence):
-    # ToDo: add required methods for Mapping and Sequence
     """An orthogonal polynomial basis for the unit disc.
 
     There are no state changes in this class, only methods that return values based on the input parameters and initial conditions.
@@ -242,25 +241,33 @@ class ZernikePolynomial:
 
         # --- Construct the Zernike polynomial --- #
         # with caching
-        if (l,m,0,0) in _polys:
-            self.symbolic = sym.sympify(_polys[l, m,0,0], locals={"x": self.x, "y": self.y})
-        if (l,m,1,0) in _polys:
-            self.dx_symbolic = sym.sympify(_polys[l, m,1,0], locals={"x": self.x, "y": self.y})
-        if (l,m,0,1) in _polys:
-            self.dy_symbolic = sym.sympify(_polys[l, m,0,1], locals={"x": self.x, "y": self.y})
+        if (l, m, 0, 0) in _polys:
+            self.symbolic = sym.sympify(
+                _polys[l, m, 0, 0], locals={"x": self.x, "y": self.y}
+            )
+        if (l, m, 1, 0) in _polys:
+            self.dx_symbolic = sym.sympify(
+                _polys[l, m, 1, 0], locals={"x": self.x, "y": self.y}
+            )
+        if (l, m, 0, 1) in _polys:
+            self.dy_symbolic = sym.sympify(
+                _polys[l, m, 0, 1], locals={"x": self.x, "y": self.y}
+            )
         else:
             symbolic_rt = self._polynomial_rt(l, m)
-            self.symbolic = sym.horner(self._polynomial_rt_to_xy(symbolic_rt)) # horner sorting for fast /accurate lambdify to numpy
-            self.dx_symbolic = sym.horner(sym.diff(self.symbolic,self.x))
-            self.dy_symbolic = sym.horner(sym.diff(self.symbolic,self.y))
-            _polys[l, m,0,0]= str(self.symbolic),  # save to cache
-            _polys[l, m,1,0]= str(self.dx_symbolic),
-            _polys[l, m,0,1]= str(self.dy_symbolic),
-            
+            self.symbolic = sym.horner(
+                self._polynomial_rt_to_xy(symbolic_rt)
+            )  # horner sorting for fast /accurate lambdify to numpy
+            self.dx_symbolic = sym.horner(sym.diff(self.symbolic, self.x))
+            self.dy_symbolic = sym.horner(sym.diff(self.symbolic, self.y))
+            _polys[l, m, 0, 0] = str(self.symbolic)  # save to cache
+            _polys[l, m, 1, 0] = str(self.dx_symbolic)
+            _polys[l, m, 0, 1] = str(self.dy_symbolic)
+
         self._eval = sym.lambdify((self.x, self.y), self.symbolic, "numpy")
         self._eval_dx = sym.lambdify((self.x, self.y), self.dx_symbolic, "numpy")
         self._eval_dy = sym.lambdify((self.x, self.y), self.dy_symbolic, "numpy")
-        
+
         # --- square of the L2 norm --- #
         divisor = (l + 1) * (1 + 1 * (m != 0))
         self.symbolic_norm2 = sym.pi / divisor
@@ -407,11 +414,11 @@ def _save_cache(path="zernike_base_cached.json"):
     import json
 
     poly_list = []
-    for (l, m,dx,dy), zpoly in _polys.items():
+    for (l, m, dx, dy), zpoly in _polys.items():
         # test
         # expr=sym.sympify(str(zpoly.symbolic), locals={"x":zpoly.x,"y":zpoly.y})
         # assert (sym.simplify(expr-zpoly.symbolic)).is_zero
-        poly_list.append({"(l,m,dx,dy)": [l, m,dx,dy],"poly": str(zpoly)})
+        poly_list.append({"(l,m,dx,dy)": [l, m, dx, dy], "poly": str(zpoly)})
     with open(path, "w") as f:
         json.dump(poly_list, f, indent=2)
 
@@ -424,6 +431,4 @@ def _load_cache(path="zernike_base_cached.json"):
     for zpoly in poly_list:
 
         l, m, dx, dy = zpoly["(l,m,dx,dy)"]
-        _polys[l, m,dx,dy]=zpoly["poly"]
-    
-    
+        _polys[l, m, dx, dy] = zpoly["poly"]
