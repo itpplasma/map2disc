@@ -92,8 +92,8 @@ class ZernikeBase(Mapping, Sequence):
 
     def eval_xy(self, x: float | np.ndarray, y: float | np.ndarray):
         """Evaluate the Zernike polynomials at the given cartesian coordinates."""
-        r, t = np.sqrt(x*x+y*y) , np.arctan2(y,x)
-        return self.eval_rt(r,t)
+        r, t = np.sqrt(x * x + y * y), np.arctan2(y, x)
+        return self.eval_rt(r, t)
 
     def eval_rt(self, r: float | np.ndarray, t: float | np.ndarray):
         """
@@ -189,8 +189,8 @@ class ZernikeBase(Mapping, Sequence):
 
     def eval_grad_xy(self, x: float | np.ndarray, y: float | np.ndarray):
         """Evaluate the gradient of all Zernike polynomials at the given cartesian coordinates."""
-        r, t = np.sqrt(x*x+y*y) , np.arctan2(y,x)
-        return self.eval_grad_rt(r,t)
+        r, t = np.sqrt(x * x + y * y), np.arctan2(y, x)
+        return self.eval_grad_rt(r, t)
 
     def eval_grad_rt(self, r: float | np.ndarray, t: float | np.ndarray):
         """Evaluate the gradient of all Zernike polynomials at the given polar coordinates,
