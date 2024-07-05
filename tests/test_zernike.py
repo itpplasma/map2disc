@@ -212,12 +212,14 @@ def test_base_eval(base, xy):
 
 
 def test_base_eval_all(base):
-    r, t = np.linspace(0.01, 1.0, 5), np.linspace(-np.pi, np.pi, 5, endpoint=False)
+    r, t = np.linspace(0.0, 1.0, 5), np.linspace(-np.pi, np.pi, 5, endpoint=False)
     rg, tg = np.meshgrid(r, t, indexing="ij")
     xg, yg = rg * np.cos(tg), rg * np.sin(tg)
     res_sym = base.eval_sym(xg, yg)
     res_np = base.eval(xg, yg)
     assert np.allclose(res_np, res_sym)
+    res_xy = base.eval_xy(xg, yg)
+    assert np.allclose(res_xy, res_np)
     res_rt = base.eval_rt(rg, tg)
     assert np.allclose(res_rt, res_np)
     res_rt_1d = base.eval_rt_1d(r, t)
@@ -235,6 +237,9 @@ def test_base_eval_grad_all(base):
     res_dx_rt, res_dy_rt = base.eval_grad_rt(rg, tg)
     assert np.allclose(res_dx_rt, res_dx_np)
     assert np.allclose(res_dy_rt, res_dy_np)
+    res_dx_xy, res_dy_xy = base.eval_grad_xy(xg, yg)
+    assert np.allclose(res_dx_xy, res_dx_np)
+    assert np.allclose(res_dy_xy, res_dy_np)
     res_dx_rt, res_dy_rt = base.eval_grad_rt_1d(r, t)
     assert np.allclose(res_dx_rt, res_dx_np)
     assert np.allclose(res_dy_rt, res_dy_np)
