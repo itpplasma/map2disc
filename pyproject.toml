@@ -17,7 +17,6 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Intended Audience :: Science/Research",
     "Topic :: Scientific/Engineering :: Physics",
-    "Private :: Do Not Upload",
 ]
 maintainers = [
     {name = "Robert Babin", email = "robert.babin@ipp.mpg.de"},

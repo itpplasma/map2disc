@@ -2,7 +2,7 @@
 
 A python package to map arbitrary, simply connected 2D domains to the unit disc.
 This package can be used to find boundary conforming coordinates, i.e. polar-like coordinates with a radius-like and an angle-like coordinate.
-The algorithm relies on solving two Laplace-Dirichlet problems with a boundary integral method, provided by the [`pybie2d`](https://github.com/dbstein/pybie2d) library.
+The algorithm relies on solving two Laplace-Dirichlet problems with a boundary integral method, provided by the [`pybie2d`](https://github.com/dbstein/pybie2d) library by David Stein.
 
 ## Installation
 
@@ -22,5 +22,16 @@ pip install map2disc --index-url https://gitlab.mpcdf.mpg.de/api/v4/projects/107
 There is a preliminary [example notebook](example.ipynb).
 
 ## Developer's notes
-* This repository uses *pre-commit* with *black* and *nb-clean*:
-  * Simply run `pip install pre-commit` & `pre-commit install` and *black* will be automatically executed on every commit.
+* This repository uses `pre-commit` with `black` and `nb-clean`:
+  * Simply run `pip install pre-commit` & `pre-commit install` and `black` will be automatically executed on every commit.
+
+## Copyright
+
+`map2disc` is being developed in the department for Numerical Methods in Plasma Physics under Prof. Eric Sonnendrücker at the Max Planck Institute for Plasma Physics by:
+
+* Robert Babin (2024-)
+* Florian Hindenlang (2024-)
+
+`map2disc` is open sourced under the terms of the [MIT License](./LICENSE).
+
+Copyright (c) 2024 map2disc developers, Max Planck Institute for Plasma Physics.
