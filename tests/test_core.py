@@ -32,6 +32,22 @@ def test_get_boundary(curve):
     assert np.allclose(2 * np.pi + boundary.t[0] - boundary.t[-1], np.amax(dt))
 
 
+def test_get_boundary_open(curve):
+    curve_open = lambda t: curve(t * 0.9)
+    with pytest.raises(ValueError):
+        core.get_boundary(curve_open, 100)
+
+
+def test_get_boundary_zero_derivative():
+    from scipy.interpolate import interp1d
+
+    points = np.array([[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]])
+    points = np.concatenate([points, points[0:1]])
+    curve_duplicate = interp1d(np.linspace(0, 2 * np.pi, points.shape[0]), points.T)
+    with pytest.raises(ValueError):
+        core.get_boundary(curve_duplicate, 100)
+
+
 def test_bounding_box(boundary):
     bbox, bbox_border = core.get_bounding_box(boundary)
     assert np.allclose(np.amin(boundary.x), bbox[0, 0])

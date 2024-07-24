@@ -52,7 +52,10 @@ def get_boundary(curve: Callable, N: int) -> tuple[GSB, np.ndarray]:
     if not np.allclose(curve(0), curve(2 * np.pi)):
         raise ValueError(f"boundary curve {curve!r} is not 2π periodic")
     t = np.linspace(0, 2 * np.pi, N, endpoint=False)
-    return GSB(*curve(t))
+    x, y = curve(t)
+    if np.any(np.isclose(np.diff(x, append=x[0]) ** 2 + np.diff(y, append=y[0]), 0)):
+        raise ValueError(f"boundary curve {curve!r} has zero derivative at some points")
+    return GSB(x, y)
 
 
 def get_bounding_box(
