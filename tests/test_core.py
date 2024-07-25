@@ -48,6 +48,11 @@ def test_get_boundary_zero_derivative():
         core.get_boundary(curve_duplicate, 100)
 
 
+def test_winding_number(boundary):
+    assert core.winding_number(boundary.x, boundary.y, 0.5, 0.0) == 1
+    assert core.winding_number(boundary.x[::-1], boundary.y[::-1], 0.5, 0.0) == -1
+
+
 def test_bounding_box(boundary):
     bbox, bbox_border = core.get_bounding_box(boundary)
     assert np.allclose(np.amin(boundary.x), bbox[0, 0])

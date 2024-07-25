@@ -54,11 +54,29 @@ class BoundaryConformingMapping:
         else:
             self.transform: Callable = transform
         self.domain: types.Domain = core.get_domain(self.boundary, *Ng)
+
         self.dipoles: types.Dipoles | None = None
         self.coords: types.Coordinates | None = None
         self.cx: np.ndarray | None = None
         self.cy: np.ndarray | None = None
         self.Vdm_cond: float | None = None
+
+        # check orientation of the boundary
+        # pybie2d assumes that the boundary is oriented (winds) counter-clockwise (w = +1)
+        i = np.random.randint(0, self.domain.interior.x.size)
+        inside_point = self.domain.interior.x[i], self.domain.interior.y[i]
+        w = core.winding_number(self.boundary.x, self.boundary.y, *inside_point)
+        if w == -1:
+            self.boundary = core.get_boundary(lambda t: curve(2 * np.pi - t), Nt)
+            w = core.winding_number(self.boundary.x, self.boundary.y, *inside_point)
+            if w != 1:
+                raise RuntimeError(
+                    "Reversing the boundary did not fix the orientation."
+                )
+        elif w != 1:
+            raise RuntimeError(
+                f"The boundary is not oriented correctly. Has winding number {w} around {inside_point}."
+            )
 
     def solve_domain2disk(self):
         """Forward solve for the mapping from the domain to the unit disk."""

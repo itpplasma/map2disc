@@ -22,12 +22,6 @@ def curve():
     return curve
 
 
-@pytest.fixture
-def BCM(curve):
-    """Return a default instance of BoundaryConformingMapping."""
-    return BoundaryConformingMapping(curve, 2)
-
-
 # === Tests === #
 
 
@@ -38,3 +32,12 @@ def test_properties(curve):
     assert map.M == M
     assert map.Nt == Nt
     assert map.Ng[0] == Ng[0] and map.Ng[1] == Ng[1]
+
+
+def test_curve_orientation(curve):
+    map = BoundaryConformingMapping(curve, 5)
+    curve_rev = lambda t: curve(2 * np.pi - t)
+    map_rev = BoundaryConformingMapping(curve_rev, 5)
+    assert np.allclose(map.boundary.x, map_rev.boundary.x) and np.allclose(
+        map.boundary.y, map_rev.boundary.y
+    )

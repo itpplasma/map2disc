@@ -29,7 +29,7 @@ from .types import Domain, Dipoles, Coordinates
 # === CORE FUNCTIONS === #
 
 
-def get_boundary(curve: Callable, N: int) -> tuple[GSB, np.ndarray]:
+def get_boundary(curve: Callable, N: int) -> GSB:
     """
     Construct a boundary object from the curve function with N points.
 
@@ -56,6 +56,55 @@ def get_boundary(curve: Callable, N: int) -> tuple[GSB, np.ndarray]:
     if np.any(np.isclose(np.diff(x, append=x[0]) ** 2 + np.diff(y, append=y[0]), 0)):
         raise ValueError(f"boundary curve {curve!r} has zero derivative at some points")
     return GSB(x, y)
+
+
+def winding_number(
+    x: np.ndarray, y: np.ndarray, x0: float = 0.0, y0: float = 0.0
+) -> int:
+    """
+    Compute the winding number of a closed curve around a point.
+
+    .. math::
+        w = \\frac{1}{2\pi} \\sum_{i=1}^{N} \\text{atan2}(\\vec{r}_{i-1} \\times \\vec{r}_{i}, \\vec{r}_{i-1} \\cdot \\vec{r}_{i})
+
+    where $\\vec{r}_i = (x_i - x_0, y_i - y_0)$.
+
+    Parameters
+    ----------
+    x
+        The array of x-coordinates of the curve.
+    y
+        The array of y-coordinates of the curve.
+    x0 : optional
+        The x-coordinate of the point.
+    y0 : optional
+        The y-coordinate of the point.
+
+    Returns
+    -------
+    The winding number of the curve around the point. Positive for counterclockwise, negative for clockwise.
+
+    Raises
+    ------
+    ValueError
+        If the arrays are not 1D or have different sizes.
+    RuntimeError
+        If the winding number is not an integer, i.e. the computation is not accurate enough.
+    """
+    if x.ndim != 1 or y.ndim != 1:
+        raise ValueError("x and y must be 1D arrays")
+    if x.size != y.size:
+        raise ValueError("x and y must have the same size")
+    x, y = x - x0, y - y0
+    theta = 0
+    for i in range(x.size):
+        cross = x[i - 1] * y[i] - x[i] * y[i - 1]
+        dot = x[i] * x[i - 1] + y[i] * y[i - 1]
+        theta += np.arctan2(cross, dot)
+    w = theta / (2 * np.pi)
+    if not np.isclose(w, np.round(w)):
+        raise RuntimeError("Winding number is not an integer")
+    return int(np.round(w))
 
 
 def get_bounding_box(
