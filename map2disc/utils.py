@@ -106,6 +106,43 @@ def arclength_transform(boundary):
     return transform
 
 
+def fourier_interpolation(
+    x: np.ndarray, y: np.ndarray
+) -> Callable[[floats], tuple[floats, floats]]:
+    """Construct a continuously differentiable curve by fourier interpolation of the given points."""
+    if x.size != y.size:
+        raise ValueError("x and y must have the same size.")
+    if x.ndim != 1 or y.ndim != 1:
+        raise ValueError("x and y must be 1D arrays.")
+    if np.allclose(x[0], x[-1]) and np.allclose(y[0], y[-1]):
+        # remove duplicate point at the 2π boundary
+        x, y = x[:-1], y[:-1]
+    xft = np.fft.rfft(x, norm="forward")
+    yft = np.fft.rfft(y, norm="forward")
+    xft[1:] *= 2
+    yft[1:] *= 2
+
+    def curve(t: floats) -> tuple[floats, floats]:
+        """
+        A periodic curve to compute the x and y coordinates, given a parameter value with period 2π.
+
+        Parameters
+        ----------
+        t
+            The parameter value with period 2π.
+
+        Returns
+        -------
+        The x and y coordinates of the curve.
+        """
+        k, t = np.meshgrid(np.arange(xft.size), t)
+        x = np.cos(k * t) @ xft.real + np.sin(k * t) @ xft.imag
+        y = np.cos(k * t) @ yft.real + np.sin(k * t) @ yft.imag
+        return x, y
+
+    return curve
+
+
 # === Plotting === #
 
 

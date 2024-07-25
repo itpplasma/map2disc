@@ -67,7 +67,8 @@ class BoundaryConformingMapping:
         inside_point = self.domain.interior.x[i], self.domain.interior.y[i]
         w = core.winding_number(self.boundary.x, self.boundary.y, *inside_point)
         if w == -1:
-            self.boundary = core.get_boundary(lambda t: curve(2 * np.pi - t), Nt)
+            self.curve = lambda t: curve(2 * np.pi - t)
+            self.boundary = core.get_boundary(self.curve, Nt)
             w = core.winding_number(self.boundary.x, self.boundary.y, *inside_point)
             if w != 1:
                 raise RuntimeError(
