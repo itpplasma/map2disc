@@ -4,26 +4,70 @@ import pytest
 import numpy as np
 import sympy as sym
 
-from map2disc.zernike import ZernikeBase, ZernikePolynomial, disc_integral
+from map2disc.zernike import (
+    ZernikeBase,
+    FastZernikeBase,
+    ContainerZernikeBase,
+    ZernikePolynomial,
+    FastZernikePolynomial,
+    SymbolicZernikePolynomial,
+    disc_integral,
+)
 
 # === Fixtures === #
+
+
+@pytest.fixture(autouse=True)
+def disable_cache(tmp_path):
+    """
+    Disable Symbolic-Zernike-Polynomial caching.
+
+    Setting the cache path to a temporary directory results in a ~10x speedup of the whole test suite.
+    Saving and loading the cache during ContainerZernikeBase takes up to 10s.
+    """
+    SymbolicZernikePolynomial.cache_enabled = False
+    SymbolicZernikePolynomial.cache_path = (
+        tmp_path / SymbolicZernikePolynomial.cache_path.name
+    )
+
+
+@pytest.fixture(
+    params=[FastZernikePolynomial, SymbolicZernikePolynomial],
+    ids=["num", "sym"],
+)
+def Poly(request):
+    return request.param
+
 
 params_poly = [(0, 0), (1, 1), (3, 3), (3, -3), (8, 4), (8, -4), (8, 0)]
 params_poly_invalid = [(3, 2), (3, -2), (8, 5), (8, -5), (4, 6), (4, -6)]
 
 
-@pytest.fixture(autouse=True)
-def disable_cache():
-    ZernikePolynomial.cache_enabled = False
+@pytest.fixture(params=params_poly, ids=[f"{l},{m}" for l, m in params_poly])
+def lm(request):
+    return request.param
+
+
+@pytest.fixture()
+def poly(Poly, lm):
+    poly = Poly(*lm)
+    assert (poly.l, poly.m) == lm
+    return poly
 
 
 @pytest.fixture(
-    scope="module", params=params_poly, ids=[f"{l},{m}" for l, m in params_poly]
+    scope="module",
+    params=[
+        FastZernikeBase,
+        ContainerZernikeBase,
+        lambda *args, **kwargs: ContainerZernikeBase(
+            *args, **kwargs, PolynomialClass="sympy"
+        ),
+    ],
+    ids=["opt", "num", "sym"],
 )
-def poly(request):
-    poly = ZernikePolynomial(*request.param)
-    assert (poly.l, poly.m) == request.param
-    return poly
+def Base(request):
+    return request.param
 
 
 params_base = [(3, 3, "ansi"), (8, 3, "ansi"), (8, 3, "fringe")]
@@ -39,8 +83,8 @@ params_base_defaults = [
     params=params_base,
     ids=[f"{L},{M},{idx[0]}" for L, M, idx in params_base],
 )
-def base(request):
-    base = ZernikeBase(*request.param)
+def base(Base, request):
+    base = Base(*request.param)
     assert (base.L, base.M, base.indexing) == request.param
     return base
 
@@ -48,17 +92,22 @@ def base(request):
 # === Polynomial === #
 
 
+def test_poly_init(poly):
+    assert isinstance(poly, ZernikePolynomial)
+
+
 @pytest.mark.parametrize(
     "l, m", params_poly_invalid, ids=[f"{l},{m}" for l, m in params_poly_invalid]
 )
-def test_poly_invalid(l, m):
+def test_poly_invalid(Poly, l, m):
     """Check the invalid inputs for the Zernike polynomials"""
     with pytest.raises(ValueError):
-        poly = ZernikePolynomial(l, m)
+        poly = Poly(l, m)
 
 
-def test_poly_symbolic(poly):
+def test_poly_symbolic(lm):
     """Check the symbolic expressions"""
+    poly = SymbolicZernikePolynomial(*lm)
     assert isinstance(poly.symbolic, sym.Expr)
     if poly.l == 0:
         assert len(poly.symbolic.free_symbols) == 0
@@ -70,8 +119,9 @@ def test_poly_symbolic(poly):
         assert poly.symbolic.free_symbols == {poly.x, poly.y}
 
 
-def test_poly_norm(poly):
+def test_poly_norm(lm):
     """Check the L2 norm (?) on the unit disc"""
+    poly = SymbolicZernikePolynomial(*lm)
     assert isinstance(poly.norm2, float)
     assert np.isclose(float(poly.symbolic_norm2), poly.norm2)
     assert disc_integral(poly.symbolic, poly.symbolic, coords="xy").equals(
@@ -84,14 +134,19 @@ def test_poly_eval_scalar(poly):
     x, y = np.random.random((2, n))
     r, t = np.sqrt(x**2 + y**2), np.arctan2(y, x)
     for i in range(n):
-        res_sym = poly.eval_sym(x[i], y[i])
-        res_np = poly.eval(x[i], y[i])
-        assert type(res_np) is float
-        assert type(res_sym) is float
-        assert type(poly.eval(float(x[i]), float(y[i]))) is float
-        assert abs(res_np - res_sym) < 1e-12
-        assert abs(poly._eval_r(r[i]) * poly._eval_t(t[i]) - res_np) < 1e-12
-        assert abs(poly.eval_rt(r[i], t[i]) - res_np) < 1e-12
+        res_xy = poly.eval_xy(x[i], y[i])
+        res_rt = poly.eval_rt(r[i], t[i])
+        assert type(res_xy) is float
+        assert type(res_rt) is float
+        assert abs(res_xy - res_rt) < 1e-12
+        if isinstance(poly, SymbolicZernikePolynomial):
+            res_sym_xy = poly.eval_xy_sym(x[i], y[i])
+            assert type(res_sym_xy) is float
+            assert abs(res_xy - res_sym_xy) < 1e-12
+        elif isinstance(poly, FastZernikePolynomial):
+            res_opt = poly._eval_r(r[i]) * poly._eval_t(t[i])
+            assert isinstance(res_opt, np.floating)
+            assert abs(res_xy - res_opt) < 1e-12
 
 
 @pytest.mark.parametrize(
@@ -101,46 +156,69 @@ def test_poly_eval_scalar(poly):
 )
 def test_poly_eval_array(poly, xy):
     x, y = xy
-    assert poly.eval(x, y).shape == x.shape
-    assert poly.eval(x, y).dtype == float
-    assert np.allclose(poly.eval(x, y), poly.eval_sym(x, y))
+    r, t = np.sqrt(x**2 + y**2), np.arctan2(y, x)
+    assert poly.eval_xy(x, y).shape == x.shape
+    assert poly.eval_xy(x, y).dtype == float
+    assert np.allclose(poly.eval_xy(x, y), poly.eval_rt(r, t))
 
 
 def test_poly_cache():
-    ZernikePolynomial.cache_enabled = True
-    poly1 = ZernikePolynomial(3, 3)
-    assert poly1 in ZernikePolynomial._cache.values()
-    poly2 = ZernikePolynomial(3, 3)
+    SymbolicZernikePolynomial.cache_enabled = True
+    poly1 = SymbolicZernikePolynomial(3, 3)
+    assert poly1 in SymbolicZernikePolynomial._cache.values()
+    poly2 = SymbolicZernikePolynomial(3, 3)
     assert poly1 is poly2
 
 
 def test_poly_nocache():
     # ZernikePolynomial.cache_enabled = False  # default
-    if (3, 3) in ZernikePolynomial._cache:
-        del ZernikePolynomial._cache[3, 3]
-    poly1 = ZernikePolynomial(3, 3)
-    assert poly1 not in ZernikePolynomial._cache.values()
-    poly2 = ZernikePolynomial(3, 3)
+    if (3, 3) in SymbolicZernikePolynomial._cache:
+        del SymbolicZernikePolynomial._cache[3, 3]
+    poly1 = SymbolicZernikePolynomial(3, 3)
+    assert poly1 not in SymbolicZernikePolynomial._cache.values()
+    poly2 = SymbolicZernikePolynomial(3, 3)
     assert poly1 is not poly2
     assert poly1 == poly2
 
 
-def test_poly_cache_save(tmp_path):
-    ZernikePolynomial._cache_path = tmp_path / ZernikePolynomial._cache_path.name
-    ZernikePolynomial.cache_enabled = True
-    poly1 = ZernikePolynomial(3, 3)
-    assert poly1 in ZernikePolynomial._cache.values()
-    ZernikePolynomial.save_cache()
-    del ZernikePolynomial._cache[3, 3]
-    ZernikePolynomial.load_cache()
-    poly2 = ZernikePolynomial._cache[3, 3]
-    poly3 = ZernikePolynomial(3, 3)
+def test_poly_cache_save():
+    SymbolicZernikePolynomial.cache_enabled = True
+    poly1 = SymbolicZernikePolynomial(3, 3)
+    assert poly1 in SymbolicZernikePolynomial._cache.values()
+    SymbolicZernikePolynomial.save_cache()
+    del SymbolicZernikePolynomial._cache[3, 3]
+    SymbolicZernikePolynomial.load_cache()
+    poly2 = SymbolicZernikePolynomial._cache[3, 3]
+    poly3 = SymbolicZernikePolynomial(3, 3)
     assert poly1 is not poly2
     assert poly1 == poly2
     assert poly2 is poly3
+    SymbolicZernikePolynomial.clear_cache()
 
 
 # === Base === #
+
+
+# @pytest.mark.parametrize("Base", [FastZernikeBase, ContainerZernikeBase], ids=["opt", "num"])
+@pytest.mark.parametrize(
+    "args", params_base, ids=[f"{L},{M},{idx}" for L, M, idx in params_base]
+)
+def test_base_fast_init(Base, args):
+    import time
+
+    t0 = time.time()
+    base = Base(*args)
+    t1 = time.time()
+    assert t1 - t0 < 1.0
+
+
+def test_base_slow_init():
+    import time
+
+    t0 = time.time()
+    base = ContainerZernikeBase(10, 10, "ansi", "sympy")
+    t1 = time.time()
+    assert 2.0 < t1 - t0 < 10.0
 
 
 def test_base_contents(base):
@@ -153,10 +231,6 @@ def test_base_contents(base):
                 continue
             assert (l, m) in base
             assert k in base
-            poly = ZernikePolynomial(l, m)
-            assert poly in base
-            assert poly == base[l, m]
-            assert poly == base[k]
             k += 1
     assert len(base) == k
     assert k == base.size
@@ -166,8 +240,8 @@ def test_base_contents(base):
 
 
 def test_base_orthogonality():
-    base1 = ZernikeBase(3, 3, "ansi")
-    base2 = ZernikeBase(3, 3, "ansi")
+    base1 = ContainerZernikeBase(3, 3, "ansi", "sympy")
+    base2 = ContainerZernikeBase(3, 3, "ansi", "sympy")
     assert base1 == base2
     for k1 in range(base1.size):
         for k2 in range(k1 + 1):
@@ -183,20 +257,24 @@ def test_base_orthogonality():
                 ).is_zero
 
 
-def test_base_invalid_args():
+def test_base_noargs(Base):
     with pytest.raises(TypeError):
-        base = ZernikeBase()
+        base = Base()
 
 
 @pytest.mark.parametrize("l, m, idx", params_base_invalid)
-def test_base_invalid(l, m, idx):
+def test_base_invalid_args(Base, l, m, idx):
     with pytest.raises(ValueError):
-        base = ZernikeBase(l, m, idx)
+        base = Base(l, m, idx)
 
 
-@pytest.mark.parametrize("kwargs, L, M, idx", params_base_defaults)
-def test_base_defaults(kwargs, L, M, idx):
-    base = ZernikeBase(**kwargs)
+@pytest.mark.parametrize(
+    "kwargs, L, M, idx",
+    params_base_defaults,
+    ids=[f"{L},{M},{idx}" for kwargs, L, M, idx in params_base_defaults],
+)
+def test_base_defaults(Base, kwargs, L, M, idx):
+    base = Base(**kwargs)
     assert (base.L, base.M, base.indexing) == (L, M, idx)
 
 
@@ -207,53 +285,51 @@ def test_base_defaults(kwargs, L, M, idx):
 )
 def test_base_eval(base, xy):
     x, y = xy
-    assert base.eval(x, y).shape == (*x.shape, base.size)
-    assert np.allclose(base.eval(x, y), base.eval_sym(x, y))
+    r, t = np.sqrt(x**2 + y**2), np.arctan2(y, x)
+    assert base.eval_xy(x, y).shape == (*x.shape, base.size)
+    assert np.allclose(base.eval_xy(x, y), base.eval_rt(r, t))
 
 
 def test_base_eval_all(base):
     r, t = np.linspace(0.0, 1.0, 5), np.linspace(-np.pi, np.pi, 5, endpoint=False)
     rg, tg = np.meshgrid(r, t, indexing="ij")
     xg, yg = rg * np.cos(tg), rg * np.sin(tg)
-    res_sym = base.eval_sym(xg, yg)
-    res_np = base.eval(xg, yg)
-    assert np.allclose(res_np, res_sym)
     res_xy = base.eval_xy(xg, yg)
-    assert np.allclose(res_xy, res_np)
     res_rt = base.eval_rt(rg, tg)
-    assert np.allclose(res_rt, res_np)
-    res_rt_1d = base.eval_rt_1d(r, t)
-    assert np.allclose(res_rt_1d, res_rt)
+    assert np.allclose(res_xy, res_rt)
+    if isinstance(base, FastZernikeBase):
+        res_rt_1d = base.eval_rt_1d(r, t)
+        assert np.allclose(res_rt_1d, res_rt)
 
 
 def test_base_eval_grad_all(base):
     r, t = np.linspace(0.02, 1.0, 4), np.linspace(0, 2 * np.pi, 6, endpoint=False)
     rg, tg = np.meshgrid(r, t, indexing="ij")
     xg, yg = rg * np.cos(tg), rg * np.sin(tg)
-    res_dx_sym, res_dy_sym = base.eval_grad_sym(xg, yg)
-    res_dx_np, res_dy_np = base.eval_grad(xg, yg)
-    assert np.allclose(res_dx_np, res_dx_sym)
-    assert np.allclose(res_dy_np, res_dy_sym)
-    res_dx_rt, res_dy_rt = base.eval_grad_rt(rg, tg)
-    assert np.allclose(res_dx_rt, res_dx_np)
-    assert np.allclose(res_dy_rt, res_dy_np)
-    res_dx_xy, res_dy_xy = base.eval_grad_xy(xg, yg)
-    assert np.allclose(res_dx_xy, res_dx_np)
-    assert np.allclose(res_dy_xy, res_dy_np)
-    res_dx_rt, res_dy_rt = base.eval_grad_rt_1d(r, t)
-    assert np.allclose(res_dx_rt, res_dx_np)
-    assert np.allclose(res_dy_rt, res_dy_np)
+    try:
+        res_dx_xy, res_dy_xy = base.eval_grad_xy(xg, yg)
+        res_dx_rt, res_dy_rt = base.eval_grad_rt(rg, tg)
+    except NotImplementedError:
+        pytest.xfail(f"'eval_grad' not implemented for {base!r}")
+    assert np.allclose(res_dx_xy, res_dx_rt)
+    assert np.allclose(res_dy_xy, res_dy_rt)
+    if isinstance(base, FastZernikeBase):
+        res_dx_1d, res_dy_1d = base.eval_grad_rt_1d(r, t)
+        assert np.allclose(res_dx_rt, res_dx_1d)
+        assert np.allclose(res_dy_rt, res_dy_1d)
 
 
 def test_base_iter(base):
     assert base.size == len([(l, m) for l, m in base])
     assert base.size == len([(l, m) for l, m in base.keys()])
-    assert base.size == len([poly for poly in base.values()])
-    assert base.size == len([(l, m, poly) for (l, m), poly in base.items()])
+    if isinstance(base, ContainerZernikeBase):
+        assert base.size == len([poly for poly in base.values()])
+        assert base.size == len([(l, m, poly) for (l, m), poly in base.items()])
+        assert all(isinstance(poly, ZernikePolynomial) for poly in base.values())
 
 
 def test_base_IP():
-    base = ZernikeBase(3)
+    base = FastZernikeBase(3)
     r, t = base.interpolation_points_rt
     x, y = base.interpolation_points
     xi, yi = base.interpolation_points_interior

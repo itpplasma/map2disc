@@ -39,12 +39,12 @@ class BoundaryConformingMapping:
         Nt: int = 100,
         Ng: tuple[int, int] = (200, 200),
         transform: Callable | Literal["arclength"] | None = None,
+        ZernikeBase: type | Callable = zernike.FastZernikeBase,
     ):
         """Initialize a BoundaryConformingMapping."""
         self.curve: Callable = curve
-        self.base: zernike.ZernikeBase = zernike.ZernikeBase(
-            M, M, "ansi"
-        )  # triangular basis
+        self._ZernikeBase = ZernikeBase
+        self.base: zernike.ZernikeBase = ZernikeBase(M, M, "ansi")  # triangular basis
 
         self.boundary: core.GSB = core.get_boundary(curve, Nt)
         if transform is None:
@@ -97,7 +97,7 @@ class BoundaryConformingMapping:
         """
         # inversion
         # interior interpolation points
-        Vdm = self.base.eval(*self.base.interpolation_points)  # Vandermonde matrix
+        Vdm = self.base.eval_xy(*self.base.interpolation_points)  # Vandermonde matrix
         self.Vdm_cond = np.linalg.cond(Vdm)
         interior_ips = types.Coordinates(*self.base.interpolation_points_interior)
         guess = core.inverse_interpolate(self.domain, self.coords, interior_ips)
@@ -115,14 +115,30 @@ class BoundaryConformingMapping:
         self.solve_domain2disk()
         self.solve_disk2domain(log=log)
 
-    def eval(self, xi: np.ndarray, eta: np.ndarray):
-        """Map a set of points on the unit disk to the respective points in the domain."""
-        V = self.base.eval(xi, eta)
+    def eval_xy(self, xi: np.ndarray, eta: np.ndarray):
+        """Map a set of points on the unit disk in cartesian coordinates to the respective points in the domain."""
+        V = self.base.eval_xy(xi, eta)
         return np.stack([V @ self.cx, V @ self.cy], axis=0)
 
-    def eval_Jac(self, xi: np.ndarray, eta: np.ndarray):
+    eval = eval_xy
+
+    def eval_rt(self, rho: np.ndarray, theta: np.ndarray):
+        """Map a set of points on the unit disk in polar coordinates to the respective points in the domain."""
+        V = self.base.eval_rt(rho, theta)
+        return np.stack([V @ self.cx, V @ self.cy], axis=0)
+
+    def eval_Jac_xy(self, xi: np.ndarray, eta: np.ndarray):
         """Compute the Jacobian of the mapping."""
-        Vdxi, Vdeta = self.base.eval_grad(xi, eta)
+        Vdxi, Vdeta = self.base.eval_grad_xy(xi, eta)
+        return (Vdxi @ self.cx) * (Vdeta @ self.cy) - (Vdxi @ self.cy) * (
+            Vdeta @ self.cx
+        )
+
+    eval_Jac = eval_Jac_xy
+
+    def eval_Jac_rt(self, rho: np.ndarray, theta: np.ndarray):
+        """Compute the Jacobian of the mapping using polar coordinates."""
+        Vdxi, Vdeta = self.base.eval_grad_rt(rho, theta)
         return (Vdxi @ self.cx) * (Vdeta @ self.cy) - (Vdxi @ self.cy) * (
             Vdeta @ self.cx
         )
@@ -134,7 +150,7 @@ class BoundaryConformingMapping:
 
     @M.setter
     def M(self, value):
-        self.base = zernike.ZernikeBase(value, value, "ansi")
+        self.base = self._ZernikeBase(value, value, "ansi")
         self.cx = None
         self.cy = None
         self.Vdm_cond = None

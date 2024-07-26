@@ -11,17 +11,18 @@ and then the Zernike-Fourier base is computed as
 $Z^m_l(\rho,\theta)= R^{|m|}_l(\rho)\left \{ \begin{array}{ll} \cos(m \theta) & m \geq 0 \\ \sin(|m| \theta) & m < 0 \end{array}  \right.$
 """
 
-from typing import Literal, Callable, Any
+from typing import Literal
 from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 import logging
+from abc import ABC, ABCMeta, abstractmethod
 
 import numpy as np
 import sympy as sym
 
 
-class ZernikeBase(Mapping, Sequence):
+class ZernikeBase(ABC, Sequence):
     """An orthogonal polynomial basis for the unit disc.
 
     There are no state changes in this class, only methods that return values based on the input parameters and initial conditions.
@@ -60,280 +61,17 @@ class ZernikeBase(Mapping, Sequence):
             self.M = L // 2
         self.indexing = indexing
 
-        # --- Construct the Zernike polynomials --- #
-        ZernikePolynomial.load_cache()
-        self._base = OrderedDict()
+        # --- Select the Zernike polynomials --- #
+        self._keys = []
         for l in range(0, self.L + 1):
             for m in range(-l, l + 1, 2):
                 if abs(m) > self.M:
                     continue
                 if indexing == "fringe" and abs(m) + l > L:
                     continue
-                self._base[l, m] = ZernikePolynomial(l, m)
-        ZernikePolynomial.save_cache()
+                self._keys.append((l, m))
 
-        self.size = len(self._base)
-
-    def eval(self, x: float | np.ndarray, y: float | np.ndarray):
-        """Evaluate the Zernike polynomials at the given cartesian coordinates."""
-        x, y = np.broadcast_arrays(x, y)
-        out = np.empty((*x.shape, self.size), dtype=float)
-        for k, poly in enumerate(self.values()):
-            out[..., k] = poly.eval(x, y)
-        return out
-
-    def eval_sym(self, x: float | np.ndarray, y: float | np.ndarray):
-        """Evaluate the Zernike polynomials symbolically at the given cartesian coordinates."""
-        x, y = np.broadcast_arrays(x, y)
-        out = np.empty((*x.shape, self.size), dtype=float)
-        for k, poly in enumerate(self.values()):
-            out[..., k] = poly.eval_sym(x, y)
-        return out
-
-    def eval_xy(self, x: float | np.ndarray, y: float | np.ndarray):
-        """Evaluate the Zernike polynomials at the given cartesian coordinates."""
-        r, t = np.sqrt(x * x + y * y), np.arctan2(y, x)
-        return self.eval_rt(r, t)
-
-    def eval_rt(self, r: float | np.ndarray, t: float | np.ndarray):
-        """
-        Evaluate all Zernike polynomials at the given polar coordinates,
-        given any nd array in r and t. Routine makes the tensor-product in (r,t) for performance.
-        """
-        from scipy.special import eval_jacobi
-
-        r, t = np.broadcast_arrays(r, t)
-        rho = 1 - 2 * r**2
-        out = np.empty((*r.shape, self.size), dtype=float)
-        rhobase = {}
-        cosm = {}
-        sinm = {}
-        for k, poly in enumerate(self.values()):
-            l, m, mabs = poly.l, poly.m, abs(poly.m)
-            if (l, mabs) not in rhobase:
-                njac = (l - mabs) // 2
-                rhobase[l, mabs] = (
-                    (-1) ** njac * r**mabs * eval_jacobi(njac, mabs, 0, rho)
-                )
-            if m == 0:
-                out[..., k] = rhobase[l, mabs]
-            elif m > 0:
-                if mabs not in cosm:
-                    cosm[mabs] = np.cos(mabs * t)
-                out[..., k] = rhobase[l, mabs] * cosm[mabs]
-            else:  # m < 0
-                if mabs not in sinm:
-                    sinm[mabs] = np.sin(mabs * t)
-                out[..., k] = rhobase[l, mabs] * sinm[mabs]
-        return out
-
-    def eval_rt_1d(self, r: np.ndarray, t: np.ndarray):
-        """
-        Evaluate all Zernike polynomials at the given polar coordinates,
-        given a 1d array in r and t, to make even more use of the tensor-product in (r,t) for performance.
-        """
-        from scipy.special import eval_jacobi
-
-        if r.ndim != 1 or t.ndim != 1:
-            raise ValueError(f"r and t must be 1d arrays, not {r.ndim}d and {t.ndim}d.")
-
-        rho = 1 - 2 * r * r
-        out = np.empty((r.size, t.size, self.size), dtype=float)
-        rhobase = {}
-        cosm = {}
-        sinm = {}
-        for k, poly in enumerate(self.values()):
-            l, m, mabs = poly.l, poly.m, abs(poly.m)
-            if (l, mabs) not in rhobase:
-                njac = (l - mabs) // 2
-                if njac == 0:
-                    jac = 1.0
-                else:
-                    nsgn = (-1) ** njac
-                    jac = nsgn * eval_jacobi(njac, mabs, 0, rho)
-                if mabs == 0:
-                    rhobase[l, mabs] = jac
-                elif mabs == 1:
-                    rhobase[l, mabs] = r * jac
-                else:
-                    rhobase[l, mabs] = r**mabs * jac
-            if m == 0:
-                out[..., k] = np.outer(rhobase[l, mabs], np.ones(t.size))
-            elif m > 0:
-                if mabs not in cosm:
-                    cosm[mabs] = np.cos(mabs * t)
-                out[..., k] = np.outer(rhobase[l, mabs], cosm[mabs])
-            else:  # m < 0
-                if mabs not in sinm:
-                    sinm[mabs] = np.sin(mabs * t)
-                out[..., k] = np.outer(rhobase[l, mabs], sinm[mabs])
-        return out
-
-    def eval_grad(self, x: float | np.ndarray, y: float | np.ndarray):
-        """Evaluate the gradient of all Zernike polynomials at the given cartesian coordinates."""
-        x, y = np.broadcast_arrays(x, y)
-        dx = np.empty((*x.shape, self.size), dtype=float)
-        dy = np.empty((*x.shape, self.size), dtype=float)
-        for k, poly in enumerate(self.values()):
-            dx[..., k], dy[..., k] = poly.eval_grad(x, y)
-        return dx, dy
-
-    def eval_grad_sym(self, x: float | np.ndarray, y: float | np.ndarray):
-        """Evaluate the gradient of all Zernike polynomials symbolically at the given cartesian coordinates."""
-        x, y = np.broadcast_arrays(x, y)
-        dx = np.empty((*x.shape, self.size), dtype=float)
-        dy = np.empty((*x.shape, self.size), dtype=float)
-        for k, poly in enumerate(self.values()):
-            dx[..., k], dy[..., k] = poly.eval_grad_sym(x, y)
-        return dx, dy
-
-    def eval_grad_xy(self, x: float | np.ndarray, y: float | np.ndarray):
-        """Evaluate the gradient of all Zernike polynomials at the given cartesian coordinates."""
-        r, t = np.sqrt(x * x + y * y), np.arctan2(y, x)
-        return self.eval_grad_rt(r, t)
-
-    def eval_grad_rt(self, r: float | np.ndarray, t: float | np.ndarray):
-        """Evaluate the gradient of all Zernike polynomials at the given polar coordinates,
-        given any nd array in r and t. Routine makes the tensor-product in (r,t) for performance.
-        """
-        from scipy.special import eval_jacobi
-
-        r, t = np.broadcast_arrays(r, t)
-        rho = 1 - 2 * r**2
-        dx = np.empty((*r.shape, self.size), dtype=float)
-        dy = np.empty((*r.shape, self.size), dtype=float)
-        rhobase_over_r = {}
-        rhobase_dr = {}
-        cosm = {}
-        sinm = {}
-        cost = np.cos(t)
-        sint = np.sin(t)
-        for k, poly in enumerate(self.values()):
-            l, m, mabs = poly.l, poly.m, abs(poly.m)
-            if (l, mabs) not in rhobase_dr:
-                njac = (l - mabs) // 2
-                if njac == 0:  # mabs=l=0
-                    jac = 1.0
-                    djac = 0.0
-                else:
-                    nsgn = (-1) ** (njac)
-                    jac = nsgn * eval_jacobi(njac, mabs, 0, rho)
-                    # jac=P_n^(a,b)(rho) djac/drho = 1/2(n+a+b+1) P_(n-1)^(a+1,b+1)(rho)
-                    # djac/dr = drho/dr djac/drho = -4*r *djac/drho =-2*r(n+a+b+1)P_(n-1)^(b+1,a+1)(-rho)
-                    djac = (
-                        -2
-                        * r
-                        * nsgn
-                        * (njac + mabs + 1)
-                        * eval_jacobi(njac - 1, mabs + 1, 1, rho)
-                    )
-                if mabs == 0:
-                    # rhobase_over_r[l,mabs]   =  jac/r  # not used!!
-                    rhobase_dr[l, mabs] = djac
-                elif mabs == 1:
-                    rhobase_over_r[l, mabs] = jac
-                    rhobase_dr[l, mabs] = r * djac + jac
-                else:
-                    rhobase_over_r[l, mabs] = r ** (mabs - 1) * jac
-                    rhobase_dr[l, mabs] = r ** (mabs - 1) * (r * djac + mabs * jac)
-            # df/dx=cos(t)*df/dr - sin(t) * 1/r*df/dt
-            # df/dy=sin(t)*df/dr + cos(t) * 1/r*df/dt
-            if m == 0:
-                dx[..., k] = cost * rhobase_dr[l, mabs]
-                dy[..., k] = sint * rhobase_dr[l, mabs]
-            elif m > 0:
-                if mabs not in cosm:
-                    cosm[mabs] = np.cos(mabs * t)
-                if mabs not in sinm:
-                    sinm[mabs] = np.sin(mabs * t)
-                dfdr = rhobase_dr[l, mabs] * cosm[mabs]
-                dfdt = rhobase_over_r[l, mabs] * sinm[mabs] * (-mabs)
-                dx[..., k] = cost * dfdr - sint * dfdt
-                dy[..., k] = sint * dfdr + cost * dfdt
-            else:  # m < 0
-                if mabs not in cosm:
-                    cosm[mabs] = np.cos(mabs * t)
-                if mabs not in sinm:
-                    sinm[mabs] = np.sin(mabs * t)
-                dfdr = rhobase_dr[l, mabs] * sinm[mabs]
-                dfdt = rhobase_over_r[l, mabs] * cosm[mabs] * (mabs)
-                dx[..., k] = cost * dfdr - sint * dfdt
-                dy[..., k] = sint * dfdr + cost * dfdt
-        return dx, dy
-
-    def eval_grad_rt_1d(self, r: np.ndarray, t: np.ndarray):
-        """
-        Evaluate gradient of the Zernike polynomials at the given polar coordinates,
-        given a 1d array in r and t, to make even more use of the tensor-product in (r,t) for performance.
-        """
-        from scipy.special import eval_jacobi
-
-        if r.ndim != 1 or t.ndim != 1:
-            raise ValueError(f"r and t must be 1d arrays, not {r.ndim}d and {t.ndim}d.")
-
-        rho = 1 - 2 * r**2
-        dx = np.empty((r.size, t.size, self.size), dtype=float)
-        dy = np.empty((r.size, t.size, self.size), dtype=float)
-        rhobase_over_r = {}
-        rhobase_dr = {}
-        cosm = {}
-        sinm = {}
-        cost = np.cos(t)
-        sint = np.sin(t)
-        for k, poly in enumerate(self.values()):
-            l, m, mabs = poly.l, poly.m, abs(poly.m)
-            if (l, mabs) not in rhobase_dr:
-                njac = (l - mabs) // 2
-                if njac == 0:  # mabs=l=0
-                    jac = 1.0
-                    djac = 0.0
-                else:
-                    nsgn = (-1) ** (njac)
-                    jac = nsgn * eval_jacobi(njac, mabs, 0, rho)
-                    djac = (
-                        -2
-                        * r
-                        * nsgn
-                        * (njac + mabs + 1)
-                        * eval_jacobi(njac - 1, mabs + 1, 1, rho)
-                    )
-                if mabs == 0:
-                    # _rhobase_over_r[l,mabs]= jac/r #not used!!
-                    rhobase_dr[l, mabs] = djac
-                elif mabs == 1:
-                    rhobase_over_r[l, mabs] = jac
-                    rhobase_dr[l, mabs] = r * djac + jac
-                else:
-                    rhobase_over_r[l, mabs] = r ** (mabs - 1) * jac
-                    rhobase_dr[l, mabs] = r ** (mabs - 1) * (r * djac + mabs * jac)
-            if m == 0:
-                dx[..., k] = np.outer(rhobase_dr[l, mabs], cost)
-                dy[..., k] = np.outer(rhobase_dr[l, mabs], sint)
-            elif m > 0:
-                if mabs not in cosm:
-                    cosm[mabs] = np.cos(mabs * t)
-                if mabs not in sinm:
-                    sinm[mabs] = np.sin(mabs * t)
-                # dfdr= np.outer(_rhobase_dr[l,mabs],_cosm[mabs])
-                # dfdt= np.outer(_rhobase_over_r[l,mabs],_sinm[mabs]*(-mabs))
-                dx[..., k] = np.outer(
-                    rhobase_dr[l, mabs], cost * cosm[mabs]
-                ) - np.outer(rhobase_over_r[l, mabs], sint * sinm[mabs] * (-mabs))
-                dy[..., k] = np.outer(
-                    rhobase_dr[l, mabs], sint * cosm[mabs]
-                ) + np.outer(rhobase_over_r[l, mabs], cost * sinm[mabs] * (-mabs))
-            else:  # m < 0
-                if mabs not in cosm:
-                    cosm[mabs] = np.cos(mabs * t)
-                if mabs not in sinm:
-                    sinm[mabs] = np.sin(mabs * t)
-                dx[..., k] = np.outer(
-                    rhobase_dr[l, mabs], cost * sinm[mabs]
-                ) - np.outer(rhobase_over_r[l, mabs], sint * cosm[mabs] * (mabs))
-                dy[..., k] = np.outer(
-                    rhobase_dr[l, mabs], sint * sinm[mabs]
-                ) + np.outer(rhobase_over_r[l, mabs], cost * cosm[mabs] * (mabs))
-        return dx, dy
+        self.size = len(self._keys)
 
     @property
     def interpolation_points_rt(self):
@@ -404,9 +142,9 @@ class ZernikeBase(Mapping, Sequence):
     def __getitem__(self, key: int | tuple[int, int]):
         """Return the Zernike polynomial with indices (l, m) or the k-th polynomial in the base."""
         if isinstance(key, tuple):  # assume (l, m)
-            return self._base[key]
+            return key
         elif isinstance(key, int):  # assume k in 0 ... size - 1
-            return self._base[list(self._base.keys())[key]]
+            return self._keys[key]
         else:
             raise TypeError(
                 f"{self.__class__.__name__} indices must be integers or tuples of integers, not {type(key)}."
@@ -414,27 +152,22 @@ class ZernikeBase(Mapping, Sequence):
 
     def __contains__(self, key):
         if isinstance(key, tuple):
-            return key in self._base
+            return key in self._keys
         elif isinstance(key, int):
             return 0 <= key < self.size
-        elif isinstance(key, ZernikePolynomial):
-            return (key.l, key.m) in self._base
         return False
 
     def __len__(self):
         return self.size
 
     def __iter__(self):
-        return iter(self._base)
+        return iter(self._keys)
 
     def keys(self):
-        return self._base.keys()
-
-    def items(self):
-        return self._base.items()
+        return self._keys
 
     def values(self):
-        return self._base.values()
+        return self._keys
 
     def __eq__(self, other):
         if isinstance(other, self.__class__):
@@ -445,14 +178,388 @@ class ZernikeBase(Mapping, Sequence):
             )
         return False
 
+    @abstractmethod
+    def eval_xy(self, x: float | np.ndarray, y: float | np.ndarray):
+        """Evaluate the Zernike polynomials at the given cartesian coordinates."""
+        raise NotImplementedError
 
-class _ZernikePolynomialMetaclass(type):
-    """Metaclass for caching Zernike polynomials."""
+    @abstractmethod
+    def eval_rt(self, r: float | np.ndarray, t: float | np.ndarray):
+        """Evaluate the Zernike polynomials at the given polar coordinates."""
+        raise NotImplementedError
 
-    # cache
-    _cache: dict[tuple[int, int]] = {}
-    _cache_path = Path.home() / ".cache" / "map2disc_zernike_cache.json"
-    cache_enabled = True
+    @abstractmethod
+    def eval_grad_xy(self, x: float | np.ndarray, y: float | np.ndarray):
+        """Evaluate the gradient of all Zernike polynomials at the given cartesian coordinates."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def eval_grad_rt(self, r: float | np.ndarray, t: float | np.ndarray):
+        """Evaluate the gradient of all Zernike polynomials at the given polar coordinates."""
+        raise NotImplementedError
+
+
+class FastZernikeBase(ZernikeBase):
+    """A Zernike polynomial basis without polynomial objects, only optimized evaluation functions."""
+
+    def eval_xy(self, x: float | np.ndarray, y: float | np.ndarray):
+        """Evaluate the Zernike polynomials at the given cartesian coordinates."""
+        r, t = np.sqrt(x * x + y * y), np.arctan2(y, x)
+        return self.eval_rt(r, t)
+
+    def eval_rt(self, r: float | np.ndarray, t: float | np.ndarray):
+        """
+        Evaluate all Zernike polynomials at the given polar coordinates,
+        given any nd array in r and t. Routine makes the tensor-product in (r,t) for performance.
+        """
+        from scipy.special import eval_jacobi
+
+        r, t = np.broadcast_arrays(r, t)
+        rho = 1 - 2 * r**2
+        out = np.empty((*r.shape, self.size), dtype=float)
+        rhobase = {}
+        cosm = {}
+        sinm = {}
+        for k, (l, m) in enumerate(self.keys()):
+            mabs = abs(m)
+            if (l, mabs) not in rhobase:
+                njac = (l - mabs) // 2
+                rhobase[l, mabs] = (
+                    (-1) ** njac * r**mabs * eval_jacobi(njac, mabs, 0, rho)
+                )
+            if m == 0:
+                out[..., k] = rhobase[l, mabs]
+            elif m > 0:
+                if mabs not in cosm:
+                    cosm[mabs] = np.cos(mabs * t)
+                out[..., k] = rhobase[l, mabs] * cosm[mabs]
+            else:  # m < 0
+                if mabs not in sinm:
+                    sinm[mabs] = np.sin(mabs * t)
+                out[..., k] = rhobase[l, mabs] * sinm[mabs]
+        return out
+
+    def eval_rt_1d(self, r: np.ndarray, t: np.ndarray):
+        """
+        Evaluate all Zernike polynomials at the given polar coordinates,
+        given a 1d array in r and t, to make even more use of the tensor-product in (r,t) for performance.
+        """
+        from scipy.special import eval_jacobi
+
+        if r.ndim != 1 or t.ndim != 1:
+            raise ValueError(f"r and t must be 1d arrays, not {r.ndim}d and {t.ndim}d.")
+
+        rho = 1 - 2 * r * r
+        out = np.empty((r.size, t.size, self.size), dtype=float)
+        rhobase = {}
+        cosm = {}
+        sinm = {}
+        for k, (l, m) in enumerate(self.keys()):
+            mabs = abs(m)
+            if (l, mabs) not in rhobase:
+                njac = (l - mabs) // 2
+                if njac == 0:
+                    jac = 1.0
+                else:
+                    nsgn = (-1) ** njac
+                    jac = nsgn * eval_jacobi(njac, mabs, 0, rho)
+                if mabs == 0:
+                    rhobase[l, mabs] = jac
+                elif mabs == 1:
+                    rhobase[l, mabs] = r * jac
+                else:
+                    rhobase[l, mabs] = r**mabs * jac
+            if m == 0:
+                out[..., k] = np.outer(rhobase[l, mabs], np.ones(t.size))
+            elif m > 0:
+                if mabs not in cosm:
+                    cosm[mabs] = np.cos(mabs * t)
+                out[..., k] = np.outer(rhobase[l, mabs], cosm[mabs])
+            else:  # m < 0
+                if mabs not in sinm:
+                    sinm[mabs] = np.sin(mabs * t)
+                out[..., k] = np.outer(rhobase[l, mabs], sinm[mabs])
+        return out
+
+    def eval_grad_xy(self, x: float | np.ndarray, y: float | np.ndarray):
+        """Evaluate the gradient of all Zernike polynomials at the given cartesian coordinates."""
+        r, t = np.sqrt(x * x + y * y), np.arctan2(y, x)
+        return self.eval_grad_rt(r, t)
+
+    def eval_grad_rt(self, r: float | np.ndarray, t: float | np.ndarray):
+        """Evaluate the gradient of all Zernike polynomials at the given polar coordinates,
+        given any nd array in r and t. Routine makes the tensor-product in (r,t) for performance.
+        """
+        from scipy.special import eval_jacobi
+
+        r, t = np.broadcast_arrays(r, t)
+        rho = 1 - 2 * r**2
+        dx = np.empty((*r.shape, self.size), dtype=float)
+        dy = np.empty((*r.shape, self.size), dtype=float)
+        rhobase_over_r = {}
+        rhobase_dr = {}
+        cosm = {}
+        sinm = {}
+        cost = np.cos(t)
+        sint = np.sin(t)
+        for k, (l, m) in enumerate(self.keys()):
+            mabs = abs(m)
+            if (l, mabs) not in rhobase_dr:
+                njac = (l - mabs) // 2
+                if njac == 0:  # mabs=l=0
+                    jac = 1.0
+                    djac = 0.0
+                else:
+                    nsgn = (-1) ** (njac)
+                    jac = nsgn * eval_jacobi(njac, mabs, 0, rho)
+                    # jac=P_n^(a,b)(rho) djac/drho = 1/2(n+a+b+1) P_(n-1)^(a+1,b+1)(rho)
+                    # djac/dr = drho/dr djac/drho = -4*r *djac/drho =-2*r(n+a+b+1)P_(n-1)^(b+1,a+1)(-rho)
+                    djac = (
+                        -2
+                        * r
+                        * nsgn
+                        * (njac + mabs + 1)
+                        * eval_jacobi(njac - 1, mabs + 1, 1, rho)
+                    )
+                if mabs == 0:
+                    # rhobase_over_r[l,mabs]   =  jac/r  # not used!!
+                    rhobase_dr[l, mabs] = djac
+                elif mabs == 1:
+                    rhobase_over_r[l, mabs] = jac
+                    rhobase_dr[l, mabs] = r * djac + jac
+                else:
+                    rhobase_over_r[l, mabs] = r ** (mabs - 1) * jac
+                    rhobase_dr[l, mabs] = r ** (mabs - 1) * (r * djac + mabs * jac)
+            # df/dx=cos(t)*df/dr - sin(t) * 1/r*df/dt
+            # df/dy=sin(t)*df/dr + cos(t) * 1/r*df/dt
+            if m == 0:
+                dx[..., k] = cost * rhobase_dr[l, mabs]
+                dy[..., k] = sint * rhobase_dr[l, mabs]
+            elif m > 0:
+                if mabs not in cosm:
+                    cosm[mabs] = np.cos(mabs * t)
+                if mabs not in sinm:
+                    sinm[mabs] = np.sin(mabs * t)
+                dfdr = rhobase_dr[l, mabs] * cosm[mabs]
+                dfdt = rhobase_over_r[l, mabs] * sinm[mabs] * (-mabs)
+                dx[..., k] = cost * dfdr - sint * dfdt
+                dy[..., k] = sint * dfdr + cost * dfdt
+            else:  # m < 0
+                if mabs not in cosm:
+                    cosm[mabs] = np.cos(mabs * t)
+                if mabs not in sinm:
+                    sinm[mabs] = np.sin(mabs * t)
+                dfdr = rhobase_dr[l, mabs] * sinm[mabs]
+                dfdt = rhobase_over_r[l, mabs] * cosm[mabs] * (mabs)
+                dx[..., k] = cost * dfdr - sint * dfdt
+                dy[..., k] = sint * dfdr + cost * dfdt
+        return dx, dy
+
+    def eval_grad_rt_1d(self, r: np.ndarray, t: np.ndarray):
+        """
+        Evaluate gradient of the Zernike polynomials at the given polar coordinates,
+        given a 1d array in r and t, to make even more use of the tensor-product in (r,t) for performance.
+        """
+        from scipy.special import eval_jacobi
+
+        if r.ndim != 1 or t.ndim != 1:
+            raise ValueError(f"r and t must be 1d arrays, not {r.ndim}d and {t.ndim}d.")
+
+        rho = 1 - 2 * r**2
+        dx = np.empty((r.size, t.size, self.size), dtype=float)
+        dy = np.empty((r.size, t.size, self.size), dtype=float)
+        rhobase_over_r = {}
+        rhobase_dr = {}
+        cosm = {}
+        sinm = {}
+        cost = np.cos(t)
+        sint = np.sin(t)
+        for k, (l, m) in enumerate(self.keys()):
+            mabs = abs(m)
+            if (l, mabs) not in rhobase_dr:
+                njac = (l - mabs) // 2
+                if njac == 0:  # mabs=l=0
+                    jac = 1.0
+                    djac = 0.0
+                else:
+                    nsgn = (-1) ** (njac)
+                    jac = nsgn * eval_jacobi(njac, mabs, 0, rho)
+                    djac = (
+                        -2
+                        * r
+                        * nsgn
+                        * (njac + mabs + 1)
+                        * eval_jacobi(njac - 1, mabs + 1, 1, rho)
+                    )
+                if mabs == 0:
+                    # _rhobase_over_r[l,mabs]= jac/r #not used!!
+                    rhobase_dr[l, mabs] = djac
+                elif mabs == 1:
+                    rhobase_over_r[l, mabs] = jac
+                    rhobase_dr[l, mabs] = r * djac + jac
+                else:
+                    rhobase_over_r[l, mabs] = r ** (mabs - 1) * jac
+                    rhobase_dr[l, mabs] = r ** (mabs - 1) * (r * djac + mabs * jac)
+            if m == 0:
+                dx[..., k] = np.outer(rhobase_dr[l, mabs], cost)
+                dy[..., k] = np.outer(rhobase_dr[l, mabs], sint)
+            elif m > 0:
+                if mabs not in cosm:
+                    cosm[mabs] = np.cos(mabs * t)
+                if mabs not in sinm:
+                    sinm[mabs] = np.sin(mabs * t)
+                # dfdr= np.outer(_rhobase_dr[l,mabs],_cosm[mabs])
+                # dfdt= np.outer(_rhobase_over_r[l,mabs],_sinm[mabs]*(-mabs))
+                dx[..., k] = np.outer(
+                    rhobase_dr[l, mabs], cost * cosm[mabs]
+                ) - np.outer(rhobase_over_r[l, mabs], sint * sinm[mabs] * (-mabs))
+                dy[..., k] = np.outer(
+                    rhobase_dr[l, mabs], sint * cosm[mabs]
+                ) + np.outer(rhobase_over_r[l, mabs], cost * sinm[mabs] * (-mabs))
+            else:  # m < 0
+                if mabs not in cosm:
+                    cosm[mabs] = np.cos(mabs * t)
+                if mabs not in sinm:
+                    sinm[mabs] = np.sin(mabs * t)
+                dx[..., k] = np.outer(
+                    rhobase_dr[l, mabs], cost * sinm[mabs]
+                ) - np.outer(rhobase_over_r[l, mabs], sint * cosm[mabs] * (mabs))
+                dy[..., k] = np.outer(
+                    rhobase_dr[l, mabs], sint * sinm[mabs]
+                ) + np.outer(rhobase_over_r[l, mabs], cost * cosm[mabs] * (mabs))
+        return dx, dy
+
+
+class ContainerZernikeBase(ZernikeBase, Mapping):
+    """An orthogonal polynomial basis for the unit disc.
+
+    There are no state changes in this class, only methods that return values based on the input parameters and initial conditions.
+    Internally we will always use $x,y$ as the Cartesian coordinates on the unit disc.
+
+    This implementation uses ZernikePolynomial objects.
+    """
+
+    def __init__(
+        self,
+        L: int,
+        M: int = None,
+        indexing: Literal["ansi", "fringe"] = "ansi",
+        PolynomialClass: Literal["scipy", "sympy"] | type = "scipy",
+    ):
+        """Initialize the Zernike base.
+
+        Parameters
+        ----------
+        L
+            The maximum radial degree of the Zernike polynomials.
+        M : optional
+            The maximum azimuthal mode number of the Zernike polynomials.
+            Default None: no restriction on M, i.e. M = L for 'ansi', M = L // 2 for 'fringe'
+        indexing : optional
+            The indexing scheme to use. Either 'ansi' or 'fringe'.
+            Default 'ansi'
+        PolynomialClass : optional
+            The class to use for the Zernike polynomials. 'scipy' uses 'FastZernikePolynomial', 'sympy' uses 'SymbolicZernikePolynomial'.
+            Default 'scipy'
+        """
+        super().__init__(L, M, indexing)
+        if PolynomialClass == "scipy":
+            PolynomialClass = FastZernikePolynomial
+        elif PolynomialClass == "sympy":
+            PolynomialClass = SymbolicZernikePolynomial
+
+        # === Construct the Zernike polynomials === #
+        self._base = OrderedDict()
+        if isinstance(PolynomialClass, CachedType):
+            PolynomialClass.load_cache()
+        for l, m in self._keys:
+            self._base[l, m] = PolynomialClass(l, m)
+        if isinstance(PolynomialClass, CachedType):
+            PolynomialClass.save_cache()
+
+    def eval_xy(self, x: float | np.ndarray, y: float | np.ndarray):
+        """Evaluate the Zernike polynomials at the given cartesian coordinates."""
+        x, y = np.broadcast_arrays(x, y)
+        if getattr(self[0], "eval_vars", None) == "rt":
+            return self.eval_rt(np.sqrt(x * x + y * y), np.arctan2(y, x))
+        out = np.empty((*x.shape, self.size), dtype=float)
+        for k, poly in enumerate(self.values()):
+            out[..., k] = poly.eval_xy(x, y)
+        return out
+
+    def eval_rt(self, r: float | np.ndarray, t: float | np.ndarray):
+        """Evaluate the Zernike polynomials at the given polar coordinates."""
+        r, t = np.broadcast_arrays(r, t)
+        if getattr(self[0], "eval_vars", None) == "xy":
+            return self.eval_xy(r * np.cos(t), r * np.sin(t))
+        out = np.empty((*r.shape, self.size), dtype=float)
+        for k, poly in enumerate(self.values()):
+            out[..., k] = poly.eval_rt(r, t)
+        return out
+
+    def eval_grad_xy(self, x: float | np.ndarray, y: float | np.ndarray):
+        """Evaluate the gradient of all Zernike polynomials at the given cartesian coordinates."""
+        x, y = np.broadcast_arrays(x, y)
+        if getattr(self[0], "eval_vars", None) == "rt":
+            return self.eval_grad_rt(np.sqrt(x * x + y * y), np.arctan2(y, x))
+        dx = np.empty((*x.shape, self.size), dtype=float)
+        dy = np.empty((*x.shape, self.size), dtype=float)
+        for k, poly in enumerate(self.values()):
+            dx[..., k], dy[..., k] = poly.eval_grad_xy(x, y)
+        return dx, dy
+
+    def eval_grad_rt(self, r: float | np.ndarray, t: float | np.ndarray):
+        """Evaluate the gradient of all Zernike polynomials at the given polar coordinates."""
+        r, t = np.broadcast_arrays(r, t)
+        if getattr(self[0], "eval_vars", None) == "xy":
+            return self.eval_grad_xy(r * np.cos(t), r * np.sin(t))
+        dx = np.empty((*r.shape, self.size), dtype=float)
+        dy = np.empty((*r.shape, self.size), dtype=float)
+        for k, poly in enumerate(self.values()):
+            dx[..., k], dy[..., k] = poly.eval_grad_rt(r, t)
+        return dx, dy
+
+    def __getitem__(self, key: int | tuple[int, int]):
+        """Return the Zernike polynomial with indices (l, m) or the k-th polynomial in the base."""
+        if isinstance(key, tuple):  # assume (l, m)
+            return self._base[key]
+        elif isinstance(key, int):  # assume k in 0 ... size - 1
+            return self._base[self._keys[key]]
+        else:
+            raise TypeError(
+                f"{self.__class__.__name__} indices must be integers or tuples of integers, not {type(key)}."
+            )
+
+    def __contains__(self, key):
+        if isinstance(key, tuple):
+            return key in self._base
+        elif isinstance(key, int):
+            return 0 <= key < self.size
+        elif key in self._base.values():
+            return True
+        return False
+
+    def values(self):
+        return self._base.values()
+
+    def items(self):
+        return self._base.items()
+
+
+# === Zernike Polynomials === #
+
+
+class CachedType(ABCMeta):
+    """Metaclass for caching Zernike polynomials.
+
+    Note: As a metaclass, we use `cls` instead of `self` as the objects of the metaclass are classes.
+    """
+
+    def __init__(cls, name, bases, dct):
+        super().__init__(name, bases, dct)
+        cls._cache: dict[tuple[int, int]] = {}
+        cls._cache_path = Path.home() / ".cache" / "map2disc_zernike_cache.json"
+        cls._cache_enabled = True
 
     # override class instantiation
     def __call__(cls, l: int, m: int):
@@ -463,41 +570,68 @@ class _ZernikePolynomialMetaclass(type):
             cls._cache[l, m] = super().__call__(l, m)
         return cls._cache[l, m]
 
-    def save_cache(cls):
-        """Save the Zernike polynomial cache to disk.
+    @property
+    def cache_enabled(cls):
+        return cls._cache_enabled
 
-        Pickle doesn't work as it cannot serialize sympy.lambdify functions.
+    @cache_enabled.setter
+    def cache_enabled(cls, value: bool):
+        cls._cache_enabled = value
+
+    @property
+    def cache_path(cls):
+        return cls._cache_path
+
+    @cache_path.setter
+    def cache_path(cls, value: Path | str):
+        cls._cache_path = Path(value)
+
+    def clear_cache(cls):
+        keys = list(cls._cache.keys())
+        for key in keys:
+            del cls._cache[key]
+
+    def save_cache(cls):
+        """Save the cache to a file.
+
+        Pickle cannot serialize sympy.lambdify functions.
         Dill would be an option but it is not installed by default.
         """
+        import time
+
+        t0 = time.time()
         try:
             import json
 
-            data = [poly.to_dict() for poly in cls._cache.values()]
+            data = [obj.to_dict() for obj in cls._cache.values()]
             with open(cls._cache_path, "w") as f:
                 json.dump(data, f)
         except Exception as e:
-            logging.warning(f"Failed to save Zernike polynomial cache: {e}")
+            logging.warning(f"Failed to save {cls} cache: {e}")
+        logging.error(f"Saved {cls} cache in {time.time() - t0:.2f} seconds.")
 
     def load_cache(cls):
+        import time
+
+        t0 = time.time()
         try:
             import json
 
             with open(cls._cache_path, "r") as f:
                 data = json.load(f)
             for d in data:
-                l, m = d["l"], d["m"]
-                if (l, m) not in cls._cache:
-                    cls._cache[l, m] = cls.from_dict(d)
+                obj = cls.from_dict(d)
+                if obj.key not in cls._cache:
+                    cls._cache[obj.key] = obj
         except FileNotFoundError:
             pass
         except Exception as e:
-            logging.warning(f"Failed to load Zernike polynomial cache: {e}")
+            logging.warning(f"Failed to load {cls} cache: {e}")
+        logging.error(f"Loaded {cls} cache in {time.time() - t0:.2f} seconds.")
 
 
-class ZernikePolynomial(metaclass=_ZernikePolynomialMetaclass):
+class ZernikePolynomial(ABC):
     """A Zernike polynomial in the unit disc."""
-
-    x, y, r, t = symbols = sym.symbols("x y r t", real=True)
 
     def __init__(self, l: int, m: int):
         """Initialize the Zernike polynomial.
@@ -517,6 +651,98 @@ class ZernikePolynomial(metaclass=_ZernikePolynomialMetaclass):
         self.l = l
         self.m = m
 
+        # --- square of the L2 norm --- #
+        divisor = (l + 1) * (1 + 1 * (m != 0))
+        self.symbolic_norm2 = sym.pi / divisor
+        self.norm2 = np.pi / divisor
+
+    def __eq__(self, other):
+        """Equality operator for Zernike Polynomials."""
+        if isinstance(other, self.__class__):
+            return self.l == other.l and self.m == other.m
+        return False
+
+    @property
+    @abstractmethod
+    def eval_vars(self) -> Literal["xy", "rt"]:
+        """Return the preferred evaluation variables. Set as class attribute."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def eval_xy(self, x: float | np.ndarray, y: float | np.ndarray):
+        """Evaluate the Zernike Polynomial with cartesian coordinates."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def eval_rt(self, r: float | np.ndarray, t: float | np.ndarray):
+        """Evaluate the Zernike Polynomial with polar coordinates."""
+        raise NotImplementedError
+
+    def eval_grad_xy(self, x: float | np.ndarray, y: float | np.ndarray):
+        """Evaluate the gradient of the Zernike Polynomial with cartesian coordinates."""
+        raise NotImplementedError
+
+    def eval_grad_rt(self, r: float | np.ndarray, t: float | np.ndarray):
+        """Evaluate the gradient of the Zernike Polynomial with polar coordinates."""
+        raise NotImplementedError
+
+
+class FastZernikePolynomial(ZernikePolynomial):
+    eval_vars = "rt"
+
+    def eval_xy(self, x: float | np.ndarray, y: float | np.ndarray):
+        """Evaluate the Zernike Polynomial."""
+        r, t = np.sqrt(x * x + y * y), np.arctan2(y, x)
+        return self.eval_rt(r, t)
+
+    def eval_rt(self, r: float | np.ndarray, t: float | np.ndarray):
+        """Evaluate the Zernike Polynomial."""
+        r, t = np.broadcast_arrays(r, t)
+        out = self._eval_r(r) * self._eval_t(t)
+        out = np.broadcast_to(out, r.shape)
+        if issubclass(out.dtype.type, np.integer):
+            out = out.astype(float)
+        if out.size == 1:
+            return out.item()
+        return out
+
+    def _eval_r(self, r: float | np.ndarray):
+        """Directly evaluate the radial part of the Zernike Polynomial."""
+        from scipy.special import eval_jacobi
+
+        l, mabs = self.l, abs(self.m)
+        return (
+            (-1) ** ((l - mabs) // 2)
+            * r**mabs
+            * eval_jacobi((l - mabs) // 2, mabs, 0, (1.0 - 2.0 * r**2))
+        )
+
+    def _eval_t(self, t: float | np.ndarray):
+        """Directly evaluate the azimuthal part of the Zernike Polynomial."""
+        if self.m == 0:
+            return 1.0
+        elif self.m > 0:
+            return np.cos(self.m * t)
+        else:  # m<0
+            return np.sin(-self.m * t)
+
+
+class SymbolicZernikePolynomial(ZernikePolynomial, metaclass=CachedType):
+    eval_vars = "xy"
+    symbols = sym.symbols("x y r t", real=True)
+    x, y, r, t = symbols
+
+    def __init__(self, l: int, m: int):
+        """Initialize the Zernike polynomial.
+
+        Parameters
+        ----------
+        l
+            The radial degree of the Zernike polynomial.
+        m
+            The azimuthal mode number of the Zernike polynomial.
+        """
+        super().__init__(l, m)
         # --- Construct the Zernike polynomial --- #
         symbolic_rt = self._polynomial_rt(l, m)
         self.symbolic = sym.horner(
@@ -529,10 +755,9 @@ class ZernikePolynomial(metaclass=_ZernikePolynomialMetaclass):
         self._eval_dx = sym.lambdify((self.x, self.y), self.dx_symbolic, "numpy")
         self._eval_dy = sym.lambdify((self.x, self.y), self.dy_symbolic, "numpy")
 
-        # --- square of the L2 norm --- #
-        divisor = (l + 1) * (1 + 1 * (m != 0))
-        self.symbolic_norm2 = sym.pi / divisor
-        self.norm2 = np.pi / divisor
+    @property
+    def key(self) -> tuple[int, int]:
+        return self.l, self.m
 
     def to_dict(self) -> dict:
         return dict(
@@ -566,7 +791,9 @@ class ZernikePolynomial(metaclass=_ZernikePolynomialMetaclass):
         self.norm2 = np.pi / divisor
         return self
 
-    def eval(self, x: float | np.ndarray, y: float | np.ndarray):
+    # --- Evaluation --- #
+
+    def eval_xy(self, x: float | np.ndarray, y: float | np.ndarray):
         """Evaluate the Zernike Polynomial."""
         x, y = np.broadcast_arrays(x, y)
         out = self._eval(x, y)
@@ -578,37 +805,11 @@ class ZernikePolynomial(metaclass=_ZernikePolynomialMetaclass):
         return out
 
     def eval_rt(self, r: float | np.ndarray, t: float | np.ndarray):
-        """Evaluate the Zernike Polynomial."""
-        r, t = np.broadcast_arrays(r, t)
-        out = self._eval_r(r) * self._eval_t(t)
-        out = np.broadcast_to(out, r.shape)
-        if issubclass(out.dtype.type, np.integer):
-            out = out.astype(float)
-        if out.size == 1:
-            return out.item()
-        return out
+        """Evaluate the Zernike Polynomial with polar coordinates."""
+        x, y = r * np.cos(t), r * np.sin(t)
+        return self.eval_xy(x, y)
 
-    def _eval_r(self, r: float | np.ndarray):
-        """Directly evaluate the radial part of the Zernike Polynomial."""
-        from scipy.special import eval_jacobi
-
-        l, mabs = self.l, abs(self.m)
-        return (
-            (-1) ** ((l - mabs) // 2)
-            * r**mabs
-            * eval_jacobi((l - mabs) // 2, mabs, 0, (1.0 - 2.0 * r * r))
-        )
-
-    def _eval_t(self, t: float | np.ndarray):
-        """Directly evaluate the azimuthal part of the Zernike Polynomial."""
-        if self.m == 0:
-            return 1.0
-        elif self.m > 0:
-            return np.cos(self.m * t)
-        else:  # m<0
-            return np.sin(-self.m * t)
-
-    def eval_sym(self, x: float | np.ndarray, y: float | np.ndarray):
+    def eval_xy_sym(self, x: float | np.ndarray, y: float | np.ndarray):
         """Evaluate the Zernike Polynomial symbolically."""
         x, y = np.broadcast_arrays(x, y)
         out = np.empty(x.size, dtype=float)
@@ -621,7 +822,25 @@ class ZernikePolynomial(metaclass=_ZernikePolynomialMetaclass):
             return out.item()
         return out
 
-    def eval_grad_sym(self, x: float | np.ndarray, y: float | np.ndarray):
+    def eval_grad_xy(self, x: float | np.ndarray, y: float | np.ndarray):
+        """Evaluate the gradient of the Zernike Polynomial."""
+        x, y = np.broadcast_arrays(x, y)
+        dx = np.broadcast_to(self._eval_dx(x, y), x.shape)
+        if issubclass(dx.dtype.type, np.integer):
+            dx = dx.astype(float)
+        dy = np.broadcast_to(self._eval_dy(x, y), y.shape)
+        if issubclass(dy.dtype.type, np.integer):
+            dy = dy.astype(float)
+        if x.size == 1:
+            return dx.item(), dy.item()
+        return dx, dy
+
+    def eval_grad_rt(self, r: float | np.ndarray, t: float | np.ndarray):
+        """Evaluate the gradient of the Zernike Polynomial with polar coordinates."""
+        x, y = r * np.cos(t), r * np.sin(t)
+        return self.eval_grad_xy(x, y)
+
+    def eval_grad_xy_sym(self, x: float | np.ndarray, y: float | np.ndarray):
         """Evaluate the Zernike Polynomial symbolically."""
         x, y = np.broadcast_arrays(x, y)
         dx = np.empty(x.size, dtype=float)
@@ -637,24 +856,7 @@ class ZernikePolynomial(metaclass=_ZernikePolynomialMetaclass):
             return dx.item(), dy.item()
         return dx, dy
 
-    def eval_grad(self, x: float | np.ndarray, y: float | np.ndarray):
-        """Evaluate the gradient of the Zernike Polynomial."""
-        x, y = np.broadcast_arrays(x, y)
-        dx = np.broadcast_to(self._eval_dx(x, y), x.shape)
-        if issubclass(dx.dtype.type, np.integer):
-            dx = dx.astype(float)
-        dy = np.broadcast_to(self._eval_dy(x, y), y.shape)
-        if issubclass(dy.dtype.type, np.integer):
-            dy = dy.astype(float)
-        if x.size == 1:
-            return dx.item(), dy.item()
-        return dx, dy
-
-    def __eq__(self, other):
-        """Equality operator for Zernike Polynomials."""
-        if isinstance(other, self.__class__):
-            return self.l == other.l and self.m == other.m
-        return False
+    # --- Construction helpers --- #
 
     @classmethod
     def _radial_polynomial(cls, l: int, m: int):
@@ -732,7 +934,7 @@ class ZernikePolynomial(metaclass=_ZernikePolynomialMetaclass):
 
 def disc_integral(phi_a: sym.Expr, phi_b: sym.Expr, coords: Literal["xy", "rt"] = "xy"):
     """Symbolicly integrate two functions of (x,y)/(r,t) against each other, over the unit disc (r=[0,1],t=[0,2pi])."""
-    x, y, r, t = ZernikePolynomial.symbols
+    x, y, r, t = SymbolicZernikePolynomial.symbols
     if coords == "xy":
         phi_a = phi_a.subs(x, r * sym.cos(t)).subs(y, r * sym.sin(t))
         phi_b = phi_b.subs(x, r * sym.cos(t)).subs(y, r * sym.sin(t))
