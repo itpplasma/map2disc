@@ -41,3 +41,10 @@ def test_curve_orientation(curve):
     assert np.allclose(map.boundary.x, map_rev.boundary.x) and np.allclose(
         map.boundary.y, map_rev.boundary.y
     )
+
+
+@pytest.mark.parametrize("method", ["interpolate", "project"])
+@pytest.mark.parametrize("basecls", ["fast", "scipy", "sympy"])
+def test_solve_noerrors(curve, method, basecls):
+    bcm = BoundaryConformingMapping(curve, 5, ZernikeBase=basecls)
+    bcm.solve(method)

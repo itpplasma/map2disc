@@ -3,6 +3,7 @@
 # === IMPORTS === #
 
 from typing import TypeVar, Sequence, Callable
+import mpmath as mp
 
 import numpy as np
 
@@ -29,9 +30,39 @@ SHAPES = dict(
         yc=[0.0, 0.0, 0.0, -0.1],
         ys=[0.0, 4.0],
     ),
+    wide_s_shape_rot=dict(
+        xc=[0.0, 0.0, 0.0, -0.1],
+        xs=[0.0, -4.0, 0.0, 0.0],
+        yc=[0.0, 0.6, 0.0, -0.1],
+        ys=[0.0, 0.0, 0.0, -0.6],
+    ),
+    wide_s_shape_rot_shift=dict(
+        xc=[4.5, 0.0, 0.0, -0.1],
+        xs=[0.0, -4.0, 0.0, 0.0],
+        yc=[1.2, 0.6, 0.0, -0.1],
+        ys=[0.0, 0.0, 0.0, -0.6],
+    ),
+    pointed_5star=dict(
+        xc=[0.0, 1.0, 0.0, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, -0.05],
+        ys=[0.0, 1.0, 0.0, 0.0, -0.3, 0.0, 0.0, 0.0, -0.0, 0.05],
+    ),
+    boomerang=dict(
+        xc=[2.0, 0.3, -0.3, 0.05],
+        xs=[0.0, -0.1, -0.05, 0.02],
+        yc=[1.0, 0.1, 0.4, 0.03],
+        ys=[0.0, 0.2, 0.05, 0.04],
+    ),
 )
 
+
 # === FUNCTIONS === #
+
+
+def star_curve(c: float) -> Callable[[floats], tuple[floats, floats]]:
+    def star(t: floats) -> tuple[floats, floats]:
+        return np.stack([np.cos(t) * (1 + c * np.cos(5 * t)), np.sin(t) * (1 + c * np.cos(5 * t))])
+
+    return star
 
 
 def fourier_curve(
@@ -87,6 +118,58 @@ def fourier_curve(
     return curve
 
 
+def conformal_map_ellipse(zz, a=1.5, b=1.0):
+    """Analytical Conformal Map f: D → G
+
+    where D is the unit disk and G is the ellipse with semi-axes a and b.
+
+    sources:
+        - https://math.stackexchange.com/questions/1668336/explicit-formula-for-conformal-map-from-ellipse-to-unit-disc-interior-to-interi
+        - https://www.johndcook.com/blog/2022/11/27/conformal-map-ellipse/
+        - and most importantly, not use elliptic functions from `scipy` but from `mpmath` https://mpmath.org/doc/current/functions/elliptic.html
+    """
+    c = np.sqrt(a**2 - b**2)
+    q = ((a - b) / (a + b)) ** 2
+    k = mp.kfrom(q=q)
+    f = np.zeros_like(zz)
+    for i, z in enumerate(zz.flat):
+        f.flat[i] = c * mp.sin(
+            np.pi / 2 * (mp.ellipf(mp.asin(k ** (-1 / 2) * z), k**2) / mp.ellipk(k**2))
+        )
+    return f
+
+
+def conformal_map_ellipse_inv(zz, a=1.5, b=1.0):
+    """Analytical Conformal Map g: G → D
+
+    where D is the unit disk and G is the ellipse with semi-axes a and b.
+
+    sources:
+        - https://math.stackexchange.com/questions/1668336/explicit-formula-for-conformal-map-from-ellipse-to-unit-disc-interior-to-interi
+        - https://www.johndcook.com/blog/2022/11/27/conformal-map-ellipse/
+        - and most importantly, not use elliptic functions from `scipy` but from `mpmath` https://mpmath.org/doc/current/functions/elliptic.html
+    """
+    c = np.sqrt(a**2 - b**2)
+    q = ((a - b) / (a + b)) ** 2
+    k = mp.kfrom(q=q)
+
+    f = np.zeros_like(zz)
+    for i, z in enumerate(zz.flat):
+        f.flat[i] = k**0.5 * mp.ellipfun(
+            "sn", (2 / np.pi * mp.ellipk(k**2) * mp.asin(z / c)), k**2
+        )
+    return f
+
+
+def conf_ellipse_curve(a=1.5, b=1.0):
+    def curve(t: floats) -> tuple[floats, floats]:
+        z = np.exp(1j * t)
+        f = conformal_map_ellipse(z, a, b)
+        return f.real, f.imag
+
+    return curve
+
+
 def arclength_transform(boundary):
     """Return a callable transform which transforms the angle parameter to a 2π periodic arclength."""
     # I don't think boundary.speed is what we need. It looks close though.
@@ -95,9 +178,7 @@ def arclength_transform(boundary):
     dy = np.diff(y, append=y[0])
     dz = np.sqrt(dx**2 + dy**2)
     length = np.sum(dz)
-    norm_arclength = np.concatenate(
-        [[0], np.cumsum(dz)[:-1] * 2 * np.pi / length, [2 * np.pi]]
-    )
+    norm_arclength = np.concatenate([[0], np.cumsum(dz)[:-1] * 2 * np.pi / length, [2 * np.pi]])
     curve_param = np.concatenate([boundary.t, [2 * np.pi]])
 
     def transform(t: floats) -> floats:

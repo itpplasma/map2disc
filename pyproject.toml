@@ -10,7 +10,10 @@ build-backend = "hatchling.build"
 # ============================================================================ #
 [project]
 name = "map2disc"
-description = "A package for mapping arbitrary, simply connected 2D domains to the unit disk."
+description = """
+    A package for mapping arbitrary, simply connected 2D domains to the unit disk
+    and discretization using Zernike polynomials.
+"""
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Programming Language :: Python :: 3",
@@ -29,8 +32,8 @@ authors = [
 dependencies = [
     "numpy<2",
     "scipy",
-    # --- zernike --- #
-    "sympy",
+    "mpmath",  # utils: conformal map of the ellipse
+    "sympy",  # zernike: symbolic zernike polynomials
     # --- pybie2d --- #
     "pybie2d@git+https://github.com/dbstein/pybie2d.git",
     "function_generator@git+https://github.com/dbstein/function_generator.git",
@@ -40,7 +43,7 @@ dependencies = [
     # - extra - #
     #"ipykernel",
 ]
-keywords = ["mhd", "boundary-conforming", "Laplace", "coordinates", "nested"]
+keywords = ["zernike", "mhd", "boundary-conforming", "Laplace", "coordinates", "nested", "conformal"]
 readme.file = "README.md"
 readme.content-type = "text/markdown"
 license.file = "LICENSE"
@@ -60,3 +63,6 @@ metadata.allow-direct-references = true  # allow dependencies on GitHub repos
 
 [tool.pytest.ini_options]
 testpaths = "tests"
+
+[tool.black]
+line-length = 99

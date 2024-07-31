@@ -58,9 +58,7 @@ def get_boundary(curve: Callable, N: int) -> GSB:
     return GSB(x, y)
 
 
-def winding_number(
-    x: np.ndarray, y: np.ndarray, x0: float = 0.0, y0: float = 0.0
-) -> int:
+def winding_number(x: np.ndarray, y: np.ndarray, x0: float = 0.0, y0: float = 0.0) -> int:
     """
     Compute the winding number of a closed curve around a point.
 
@@ -107,9 +105,7 @@ def winding_number(
     return int(np.round(w))
 
 
-def get_bounding_box(
-    boundary: GSB, border: float = 1.1
-) -> tuple[np.ndarray, np.ndarray]:
+def get_bounding_box(boundary: GSB, border: float = 1.1) -> tuple[np.ndarray, np.ndarray]:
     """
     Calculate the bounding box of a given boundary and a scaled bounding box around it.
 
@@ -130,9 +126,7 @@ def get_bounding_box(
             [np.amin(boundary.y), np.amax(boundary.y)],
         ]
     )
-    bbox_border = np.array(
-        [(line - line.mean()) * border + line.mean() for line in bbox]
-    )
+    bbox_border = np.array([(line - line.mean()) * border + line.mean() for line in bbox])
     return bbox, bbox_border
 
 
@@ -162,9 +156,7 @@ def get_domain(boundary: GSB, Nx: int, Ny: int, border: float = 1.1) -> Domain:
     interior = Grid(bbox[0, :], Nx, bbox[1, :], Ny, mask=grid.reshape(interior_mask))
     exterior = Grid(bbox[0, :], Nx, bbox[1, :], Ny, mask=grid.reshape(exterior_mask))
     # should use interior.mask & exterior.mask instead of interior_mask & exterior_mask
-    return Domain(
-        bbox, bbox_border, grid, interior, exterior, interior_mask, exterior_mask
-    )
+    return Domain(bbox, bbox_border, grid, interior, exterior, interior_mask, exterior_mask)
 
 
 def solve_for_dipoles(boundary: GSB, transform: Callable = lambda t: t) -> Dipoles:
@@ -211,9 +203,7 @@ def evaluate_dipole(
         # find grid points near the boundary
         boundary_mask = pointset.find_near_points(boundary, distance)
         if np.sum(boundary_mask) > 0:
-            boundary_points = PointSet(
-                pointset.x[boundary_mask], pointset.y[boundary_mask]
-            )
+            boundary_points = PointSet(pointset.x[boundary_mask], pointset.y[boundary_mask])
             # evaluate the solution at the boundary points
             u_bp, udx_bp, udy_bp = Compensated_Laplace_Apply(
                 boundary, boundary_points, "i", dipole, do_DLP=True, gradient=True
@@ -264,9 +254,7 @@ def solve_for_pointset(
     return evaluate_dipoles(boundary, dipoles, pointset, **kwargs)
 
 
-def inverse_interpolate(
-    domain: Domain, source: Coordinates, target: Coordinates
-) -> np.ndarray:
+def inverse_interpolate(domain: Domain, source: Coordinates, target: Coordinates) -> np.ndarray:
     z = domain.interior.x + 1j * domain.interior.y
     xieta = np.stack(
         [
@@ -275,7 +263,7 @@ def inverse_interpolate(
         ],
         axis=1,
     )
-    z_guess = griddata(xieta, z, (target.xi.flatten(), target.eta.flatten()))
+    z_guess = griddata(xieta, z, (target.xi.flatten(), target.eta.flatten()), method="nearest")
     return np.stack([z_guess.real, z_guess.imag], axis=1)
 
 
@@ -294,9 +282,7 @@ def inverse_newton(
     It uses a targeted algorithm with numpy arrays and masking instead of the default scipy implementation.
     """
     # target (Coordinates) -> (n, 2, 1) array of (xi, eta)
-    target = np.stack([target.xi.flatten(), target.eta.flatten()], axis=1).reshape(
-        (-1, 2, 1)
-    )
+    target = np.stack([target.xi.flatten(), target.eta.flatten()], axis=1).reshape((-1, 2, 1))
     # solution (n, 2) array of (x, y)
     xy = xy_guess.copy()
     # selection of active points - not converged yet
@@ -328,4 +314,6 @@ def inverse_newton(
         )
         if not active.any():
             break
+    else:
+        logging.warning(f"Newton-Raphson did not converge in {max_iteration} iterations")
     return xy

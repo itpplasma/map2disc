@@ -17,20 +17,6 @@ from map2disc.zernike import (
 # === Fixtures === #
 
 
-@pytest.fixture(autouse=True)
-def disable_cache(tmp_path):
-    """
-    Disable Symbolic-Zernike-Polynomial caching.
-
-    Setting the cache path to a temporary directory results in a ~10x speedup of the whole test suite.
-    Saving and loading the cache during ContainerZernikeBase takes up to 10s.
-    """
-    SymbolicZernikePolynomial.cache_enabled = False
-    SymbolicZernikePolynomial.cache_path = (
-        tmp_path / SymbolicZernikePolynomial.cache_path.name
-    )
-
-
 @pytest.fixture(
     params=[FastZernikePolynomial, SymbolicZernikePolynomial],
     ids=["num", "sym"],
@@ -60,9 +46,7 @@ def poly(Poly, lm):
     params=[
         FastZernikeBase,
         ContainerZernikeBase,
-        lambda *args, **kwargs: ContainerZernikeBase(
-            *args, **kwargs, PolynomialClass="sympy"
-        ),
+        lambda *args, **kwargs: ContainerZernikeBase(*args, **kwargs, PolynomialClass="sympy"),
     ],
     ids=["opt", "num", "sym"],
 )
@@ -124,9 +108,7 @@ def test_poly_norm(lm):
     poly = SymbolicZernikePolynomial(*lm)
     assert isinstance(poly.norm2, float)
     assert np.isclose(float(poly.symbolic_norm2), poly.norm2)
-    assert disc_integral(poly.symbolic, poly.symbolic, coords="xy").equals(
-        poly.symbolic_norm2
-    )
+    assert disc_integral(poly.symbolic, poly.symbolic, coords="xy").equals(poly.symbolic_norm2)
 
 
 def test_poly_eval_scalar(poly):
@@ -200,9 +182,7 @@ def test_poly_cache_save():
 
 
 # @pytest.mark.parametrize("Base", [FastZernikeBase, ContainerZernikeBase], ids=["opt", "num"])
-@pytest.mark.parametrize(
-    "args", params_base, ids=[f"{L},{M},{idx}" for L, M, idx in params_base]
-)
+@pytest.mark.parametrize("args", params_base, ids=[f"{L},{M},{idx}" for L, M, idx in params_base])
 def test_base_fast_init(Base, args):
     import time
 
@@ -247,14 +227,10 @@ def test_base_orthogonality():
         for k2 in range(k1 + 1):
             if k1 == k2:
                 assert base1[k1] == base2[k2]
-                assert not disc_integral(
-                    base1[k1].symbolic, base2[k2].symbolic, "xy"
-                ).is_zero
+                assert not disc_integral(base1[k1].symbolic, base2[k2].symbolic, "xy").is_zero
             else:
                 assert base1[k1] != base2[k2]
-                assert disc_integral(
-                    base1[k1].symbolic, base2[k2].symbolic, "xy"
-                ).is_zero
+                assert disc_integral(base1[k1].symbolic, base2[k2].symbolic, "xy").is_zero
 
 
 def test_base_noargs(Base):
@@ -297,9 +273,8 @@ def test_base_eval_all(base):
     res_xy = base.eval_xy(xg, yg)
     res_rt = base.eval_rt(rg, tg)
     assert np.allclose(res_xy, res_rt)
-    if isinstance(base, FastZernikeBase):
-        res_rt_1d = base.eval_rt_1d(r, t)
-        assert np.allclose(res_rt_1d, res_rt)
+    res_rt_1d = base.eval_rt_1d(r, t)
+    assert np.allclose(res_rt_1d, res_rt)
 
 
 def test_base_eval_grad_all(base):

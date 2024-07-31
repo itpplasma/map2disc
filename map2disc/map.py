@@ -3,6 +3,8 @@
 Provides a BoundaryConformingMapping class as high-level interface."""
 
 from typing import Callable, Literal
+import logging
+from functools import partial
 
 import numpy as np
 
@@ -39,9 +41,16 @@ class BoundaryConformingMapping:
         Nt: int = 100,
         Ng: tuple[int, int] = (200, 200),
         transform: Callable | Literal["arclength"] | None = None,
-        ZernikeBase: type | Callable = zernike.FastZernikeBase,
+        ZernikeBase: type | Callable | Literal["fast", "scipy", "sympy"] = "fast",
     ):
         """Initialize a BoundaryConformingMapping."""
+        # handle parameters
+        if ZernikeBase == "fast":
+            ZernikeBase = zernike.FastZernikeBase
+        elif ZernikeBase in ("scipy", "sympy"):
+            ZernikeBase = partial(zernike.ContainerZernikeBase, PolynomialClass=ZernikeBase)
+
+        # set attributes
         self.curve: Callable = curve
         self._ZernikeBase = ZernikeBase
         self.base: zernike.ZernikeBase = ZernikeBase(M, M, "ansi")  # triangular basis
@@ -55,6 +64,7 @@ class BoundaryConformingMapping:
             self.transform: Callable = transform
         self.domain: types.Domain = core.get_domain(self.boundary, *Ng)
 
+        # init empty attributes (to be filled by solve)
         self.dipoles: types.Dipoles | None = None
         self.coords: types.Coordinates | None = None
         self.cx: np.ndarray | None = None
@@ -71,9 +81,7 @@ class BoundaryConformingMapping:
             self.boundary = core.get_boundary(self.curve, Nt)
             w = core.winding_number(self.boundary.x, self.boundary.y, *inside_point)
             if w != 1:
-                raise RuntimeError(
-                    "Reversing the boundary did not fix the orientation."
-                )
+                raise RuntimeError("Reversing the boundary did not fix the orientation.")
         elif w != 1:
             raise RuntimeError(
                 f"The boundary is not oriented correctly. Has winding number {w} around {inside_point}."
@@ -83,22 +91,38 @@ class BoundaryConformingMapping:
         """Forward solve for the mapping from the domain to the unit disk."""
         # forward solve
         self.dipoles = core.solve_for_dipoles(self.boundary, self.transform)
-        self.coords = core.evaluate_dipoles(
-            self.boundary, self.dipoles, self.domain.interior
-        )
+        self.coords = core.evaluate_dipoles(self.boundary, self.dipoles, self.domain.interior)
 
-    def solve_disk2domain(self, log: bool = False):
+    def solve_disk2domain(
+        self,
+        method: Literal["interpolate", "project"] = "interpolate",
+        log: bool = False,
+    ):
         """Solve for the mapping from the unit disk to the domain.
+
+        Parameters
+        ----------
+        method
+            Method for solving the mapping coefficients. Either 'interpolate' or 'project'.
+        log
+            Whether to log additional information.
+        """
+        if method == "interpolate":
+            self.cx, self.cy = self.interpolate(log=log)
+        elif method == "project":
+            self.cx, self.cy = self.project(log=log)
+        else:
+            raise ValueError("Unknown method. Choose 'interpolate' or 'project'")
+
+    def interpolate(self, log=False):
+        """Interpolate the mapping onto the Zernike basis.
 
         Parameters
         ----------
         log
             Whether to log additional information.
         """
-        # inversion
-        # interior interpolation points
-        Vdm = self.base.eval_xy(*self.base.interpolation_points)  # Vandermonde matrix
-        self.Vdm_cond = np.linalg.cond(Vdm)
+        # find the interior interpolation points in the mapping
         interior_ips = types.Coordinates(*self.base.interpolation_points_interior)
         guess = core.inverse_interpolate(self.domain, self.coords, interior_ips)
         x_ip, y_ip = core.inverse_newton(
@@ -106,42 +130,104 @@ class BoundaryConformingMapping:
         ).T
         # boundary condition for interpolation points at the boundary
         x_ipb, y_ipb = self.curve(self.base.interpolation_points_boundary_t)
-        # solve for the coefficients
-        self.cx = np.linalg.solve(Vdm, np.concatenate([x_ipb, x_ip]))
-        self.cy = np.linalg.solve(Vdm, np.concatenate([y_ipb, y_ip]))
 
-    def solve(self, log: bool = False):
+        # Vandermonde matrix - basis functions evaluated at the interpolation points
+        Vdm = self.base.eval_xy(*self.base.interpolation_points)
+        self.Vdm_cond = np.linalg.cond(Vdm)
+        if log:
+            logging.info(f"Condition number of the Vandermonde matrix: {self.Vdm_cond}")
+
+        cx = np.linalg.solve(Vdm, np.concatenate([x_ipb, x_ip]))
+        cy = np.linalg.solve(Vdm, np.concatenate([y_ipb, y_ip]))
+        return cx, cy
+
+    def project(self, log=False):
+        """Project the mapping onto the Zernike basis.
+
+        Parameters
+        ----------
+        log
+            Whether to log additional information.
+        """
+        rho, theta, dA = self.base.integration_points
+        rho_grid, theta_grid = np.meshgrid(rho, theta, indexing="ij")
+        xi_grid, eta_grid = rho_grid * np.cos(theta_grid), rho_grid * np.sin(theta_grid)
+
+        # find the integration points in the mapping
+        integration_points = types.Coordinates(xi_grid, eta_grid)
+        guess = core.inverse_interpolate(self.domain, self.coords, integration_points)
+        x_intp, y_intp = core.inverse_newton(
+            self.boundary, *self.dipoles, integration_points, guess, log=log
+        ).T
+
+        # basis functions evaluated at integration points
+        phi = self.base.eval_rt_1d(rho, theta)  # shape (n_rho, n_theta, n_polynomials)
+
+        cx = (
+            np.sum(
+                x_intp.reshape((rho.size, theta.size))[:, :, None] * phi * dA[:, None, None],
+                axis=(0, 1),
+            )
+            / self.base.norm2
+        )
+        cy = (
+            np.sum(
+                y_intp.reshape((rho.size, theta.size))[:, :, None] * phi * dA[:, None, None],
+                axis=(0, 1),
+            )
+            / self.base.norm2
+        )
+        return cx, cy
+
+    def solve(
+        self,
+        method: Literal["interpolate", "project"] = "interpolate",
+        log: bool = False,
+    ):
         """Solve for the mapping coefficients."""
         self.solve_domain2disk()
-        self.solve_disk2domain(log=log)
+        self.solve_disk2domain(method=method, log=log)
 
     def eval_xy(self, xi: np.ndarray, eta: np.ndarray):
-        """Map a set of points on the unit disk in cartesian coordinates to the respective points in the domain."""
+        r"""Map a set of points, described by two arrays for the cartesian coordinates $\xi,\eta$
+        on the unit disk $\xi^2+\eta^2 \leq 1$, to the respective points in the domain."""
         V = self.base.eval_xy(xi, eta)
         return np.stack([V @ self.cx, V @ self.cy], axis=0)
 
     eval = eval_xy
 
     def eval_rt(self, rho: np.ndarray, theta: np.ndarray):
-        """Map a set of points on the unit disk in polar coordinates to the respective points in the domain."""
+        r"""Map a set of points, described by two arrays for the polar coordinates $\rho \in [0,1],
+        \theta \in [0,2\pi]$ on the unit disk, to the respective points in the domain."""
         V = self.base.eval_rt(rho, theta)
         return np.stack([V @ self.cx, V @ self.cy], axis=0)
 
+    def eval_rt_1d(self, rho: np.ndarray, theta: np.ndarray):
+        r"""Map a set of points, described by the tensorproduct of two 1d arrays for the polar
+        coordinates $\rho \in [0,1], \theta \in [0,2\pi]$ on the unit disk, to the respective
+        points in the domain."""
+        V = self.base.eval_rt_1d(rho, theta)
+        return np.stack([V @ self.cx, V @ self.cy], axis=0)
+
     def eval_Jac_xy(self, xi: np.ndarray, eta: np.ndarray):
-        """Compute the Jacobian of the mapping."""
+        r"""Compute the Jacobian determinant of the mapping, given two arrays for the cartesian
+        coordinates $\xi,\eta$ on the unit disk."""
         Vdxi, Vdeta = self.base.eval_grad_xy(xi, eta)
-        return (Vdxi @ self.cx) * (Vdeta @ self.cy) - (Vdxi @ self.cy) * (
-            Vdeta @ self.cx
-        )
+        return (Vdxi @ self.cx) * (Vdeta @ self.cy) - (Vdxi @ self.cy) * (Vdeta @ self.cx)
 
     eval_Jac = eval_Jac_xy
 
     def eval_Jac_rt(self, rho: np.ndarray, theta: np.ndarray):
-        """Compute the Jacobian of the mapping using polar coordinates."""
+        r"""Compute the Jacobian determinant of the mapping, given two arrays for the polar
+        coordinates $\rho \in [0,1], \theta \in [0,2\pi]$ on the unit disk."""
         Vdxi, Vdeta = self.base.eval_grad_rt(rho, theta)
-        return (Vdxi @ self.cx) * (Vdeta @ self.cy) - (Vdxi @ self.cy) * (
-            Vdeta @ self.cx
-        )
+        return (Vdxi @ self.cx) * (Vdeta @ self.cy) - (Vdxi @ self.cy) * (Vdeta @ self.cx)
+
+    def eval_Jac_rt_1d(self, rho: np.ndarray, theta: np.ndarray):
+        r"""Compute the Jacobian determinant of the mapping, given the tensorproduct of two 1d
+        arrays for the polar coordinates $\rho \in [0,1], \theta \in [0,2\pi]$ on the unit disk."""
+        Vdxi, Vdeta = self.base.eval_grad_rt_1d(rho, theta)
+        return (Vdxi @ self.cx) * (Vdeta @ self.cy) - (Vdxi @ self.cy) * (Vdeta @ self.cx)
 
     @property
     def M(self):
