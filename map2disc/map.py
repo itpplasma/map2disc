@@ -188,6 +188,32 @@ class BoundaryConformingMapping:
         self.solve_domain2disk()
         self.solve_disk2domain(method=method, log=log)
 
+    def eval_g_xy(self, x: np.ndarray, y: np.ndarray) -> types.Coordinates:
+        r"""Map a set of points, described by two arrays for the cartesian coordinates $x,y$
+        on the target domain $\Omega$, to the respective points on the unit disk $D$ with the
+        continuous map $g:\Omega \to D$."""
+        if x.shape != y.shape:
+            raise ValueError(
+                f"Coordinate arrays x and y have differing shapes {x.shape} {y.shape}"
+            )
+        z = core.PointSet(x, y)
+        return core.evaluate_dipoles(self.boundary, self.dipoles, z)
+
+    def eval_ginv_xy(
+        self, xi: np.ndarray, eta: np.ndarray, log=False
+    ) -> tuple[np.ndarray, np.ndarray]:
+        r"""Map a set of points, described by two arrays for the cartesian coordinates $\xi,\eta$
+        on the unit disk $\xi^2+\eta^2 \leq 1$, to the respective points in the domain using the
+        inverse of the continuous map $g^{-1}:D \to \Omega$ with Newton iterations."""
+        if xi.shape != eta.shape:
+            raise ValueError(
+                f"Coordinate arrays xi and eta have differing shapes {xi.shape} {eta.shape}"
+            )
+        zeta = types.Coordinates(xi, eta)
+        guess = core.inverse_interpolate(self.domain, self.coords, zeta)
+        x, y = core.inverse_newton(self.boundary, *self.dipoles, zeta, guess, log=log).T
+        return x, y
+
     def eval_xy(self, xi: np.ndarray, eta: np.ndarray):
         r"""Map a set of points, described by two arrays for the cartesian coordinates $\xi,\eta$
         on the unit disk $\xi^2+\eta^2 \leq 1$, to the respective points in the domain."""
@@ -228,6 +254,30 @@ class BoundaryConformingMapping:
         arrays for the polar coordinates $\rho \in [0,1], \theta \in [0,2\pi]$ on the unit disk."""
         Vdxi, Vdeta = self.base.eval_grad_rt_1d(rho, theta)
         return (Vdxi @ self.cx) * (Vdeta @ self.cy) - (Vdxi @ self.cy) * (Vdeta @ self.cx)
+
+    def eval_grad_xy(self, xi: np.ndarray, eta: np.ndarray):
+        r"""Compute the gradient (Jacobian matrix) of the mapping, given two arrays for the
+        cartesian coordinates $\xi,\eta$ on the unit disk. Returns a 2x2 matrix for each point,
+        with the first row containing $dx/d\xi$ and $dx/d\eta$ and the second row containing
+        $dy/d\xi$ and $dy/d\eta$."""
+        Vdxi, Vdeta = self.base.eval_grad_xy(xi, eta)
+        return np.stack([[Vdxi @ self.cx, Vdeta @ self.cx], [Vdxi @ self.cy, Vdeta @ self.cy]])
+
+    def eval_grad_rt(self, rho: np.ndarray, theta: np.ndarray):
+        r"""Compute the gradient (Jacobian matrix) of the mapping, given two arrays for the polar
+        coordinates $\rho \in [0,1], \theta \in [0,2\pi]$ on the unit disk. Returns a 2x2 matrix
+        for each point, with the first row containing $dx/d\xi$ and $dx/d\eta$ and the second row
+        containing $dy/d\xi$ and $dy/d\eta$."""
+        Vdxi, Vdeta = self.base.eval_grad_rt(rho, theta)
+        return np.stack([[Vdxi @ self.cx, Vdeta @ self.cx], [Vdxi @ self.cy, Vdeta @ self.cy]])
+
+    def eval_grad_rt_1d(self, rho: np.ndarray, theta: np.ndarray):
+        r"""Compute the gradient (Jacobian matrix) of the mapping, given the tensorproduct of two
+        1d arrays for the polar coordinates $\rho \in [0,1], \theta \in [0,2\pi]$ on the unit disk.
+        Returns a 2x2 matrix for each point, with the first row containing $dx/d\xi$ and $dx/d\eta$
+        and the second row containing $dy/d\xi$ and $dy/d\eta$."""
+        Vdxi, Vdeta = self.base.eval_grad_rt_1d(rho, theta)
+        return np.stack([[Vdxi @ self.cx, Vdeta @ self.cx], [Vdxi @ self.cy, Vdeta @ self.cy]])
 
     @property
     def M(self):

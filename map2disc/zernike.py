@@ -376,8 +376,6 @@ class FastZernikeBase(ZernikeBase):
         """Evaluate the gradient of all Zernike polynomials at the given polar coordinates,
         given any nd array in r and t. Routine makes the tensor-product in (r,t) for performance.
         """
-        from scipy.special import eval_jacobi
-
         r, t = np.broadcast_arrays(r, t)
         dx = np.empty((*r.shape, self.size), dtype=float)
         dy = np.empty((*r.shape, self.size), dtype=float)
@@ -409,8 +407,6 @@ class FastZernikeBase(ZernikeBase):
         Evaluate gradient of the Zernike polynomials at the given polar coordinates,
         given a 1d array in r and t, to make even more use of the tensor-product in (r,t) for performance.
         """
-        from scipy.special import eval_jacobi
-
         if r.ndim != 1 or t.ndim != 1:
             raise ValueError(f"r and t must be 1d arrays, not {r.ndim}d and {t.ndim}d.")
 
