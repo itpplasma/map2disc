@@ -13,7 +13,7 @@ floats = TypeVar("floats", float, Sequence[float])
 
 # === CONSTANTS === #
 
-SHAPES = dict(
+FOURIER_SHAPES = dict(
     wide_bean=dict(xc=[0.0, 1.0, 1.0], ys=[0.0, 4.0, 0.3]),
     narrow_bean=dict(xc=[0.0, 0.4, 1.0], ys=[0.0, 4.0, 0.3]),
     tecchiolli_circular=dict(xc=[2.0, 1.0], ys=[0.0, 1.0]),
@@ -51,6 +51,24 @@ SHAPES = dict(
         xs=[0.0, -0.1, -0.05, 0.02],
         yc=[1.0, 0.1, 0.4, 0.03],
         ys=[0.0, 0.2, 0.05, 0.04],
+    ),
+)
+
+SPLINE_SHAPES = dict(
+    worm=dict(
+        cv=[
+            [0.2, 0.8],
+            [0.6, 0.9],
+            [0.5, 0.4],
+            [0.0, 0.4],
+            [0.3, 0.0],
+            [1.0, 1.0],
+            [0.0, 1.0],
+            [0.2, 0.4],
+            [0.5, 0.6],
+            [0.3, 0.6],
+        ],
+        degree=5,
     ),
 )
 
@@ -114,6 +132,38 @@ def fourier_curve(
         for m, c in enumerate(ys):
             y += c * np.sin(m * t)
         return x, y
+
+    return curve
+
+
+def spline_curve(cv: np.ndarray, degree: int) -> Callable[[floats], tuple[floats, floats]]:
+    """
+    Construct a curve function defined by a B-spline with the given control points.
+
+    Parameters
+    ----------
+    cv
+        The control points of the B-spline as an array of shape (N, 2).
+    degree
+        The degree of the B-spline.
+    """
+    from scipy.interpolate import BSpline
+
+    cv = np.asarray(cv, dtype=float)
+    if cv.ndim != 2 or cv.shape[1] != 2:
+        raise ValueError("cv must be a 2D array with shape (N, 2).")
+
+    # closed curve - periodic
+    N = cv.shape[0]
+    kv = np.arange(-degree, N + degree + 1)
+    factor, fraction = divmod(N + degree + 1, N)
+    cv = np.roll(np.concatenate((cv,) * factor + (cv[:fraction],)), -1, axis=0)
+    degree = np.clip(degree, 1, degree)
+    scale = N / (2 * np.pi)
+    spline = BSpline(kv, cv, degree)
+
+    def curve(t: floats) -> tuple[floats, floats]:
+        return spline((t % (2 * np.pi)) * scale).T
 
     return curve
 

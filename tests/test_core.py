@@ -11,7 +11,7 @@ from map2disc import core, utils
 @pytest.fixture(scope="module")
 def curve():
     """Return a default curve function."""
-    return utils.fourier_curve(**utils.SHAPES["wide_bean"])
+    return utils.fourier_curve(**utils.FOURIER_SHAPES["wide_bean"])
 
 
 @pytest.fixture(scope="module")

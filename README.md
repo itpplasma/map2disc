@@ -19,7 +19,7 @@ pip install map2disc --index-url https://gitlab.mpcdf.mpg.de/api/v4/projects/107
 `map2disc` depends on [`pybie2d`](https://github.com/dbstein/pybie2d), which in turn depends on [`function_generator`](https://github.com/dbstein/function_generator), both of which are not available on PyPI as of this writing. They are configured to be automatically installed from their respective GitHub repositories.
 
 ## Getting Started
-There is a preliminary [example notebook](example.ipynb).
+Several example notebooks are found [here](./examples/), e.g. a [Getting-Started Notebook](./examples/getting-started.ipynb).
 
 ## Developer's notes
 * This repository uses `pre-commit` with `black` and `nb-clean`:
