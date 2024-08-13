@@ -15,7 +15,7 @@ description = """
     and discretization using Zernike polynomials.
 """
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Programming Language :: Python :: 3",
     "License :: OSI Approved :: MIT License",
     "Intended Audience :: Science/Research",
@@ -40,8 +40,6 @@ dependencies = [
     "numexpr",
     "numba",
     "matplotlib",
-    # - extra - #
-    #"ipykernel",
 ]
 keywords = ["zernike", "mhd", "boundary-conforming", "Laplace", "coordinates", "nested", "conformal"]
 readme.file = "README.md"
@@ -50,9 +48,9 @@ license.file = "LICENSE"
 dynamic = ["version"]
 
 [project.urls]
+Homepage = "https://gitlab.mpcdf.mpg.de/gvec-group/map2disc"
 Repository = "https://gitlab.mpcdf.mpg.de/gvec-group/map2disc"
 Issues = "https://gitlab.mpcdf.mpg.de/gvec-group/map2disc/issues"
-#Documentation
 
 # ============================================================================ #
 

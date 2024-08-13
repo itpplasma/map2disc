@@ -211,6 +211,46 @@ def conformal_map_ellipse_inv(zz, a=1.5, b=1.0):
     return f
 
 
+def nonconformal_map_rt(zz, zmin, zmax, r0=0.9, r1=1.5, t0=0.1 * np.pi, t1=0.35 * np.pi):
+    """
+    map incoming complex number $z=x+iy$ (x,y coordinates) to outgoing complex number $z=r\exp{it}$, (new x,y coordinates)
+    with a bi-holomorphic mapping
+    with $r=(r_0+(r_1-r_0)(y-y_{min})/(y_{max}-y_{min}))^2$ ,$t = t_0+(t_1-t_0)(x-x_{min})/(x_{max}-x_{min})$
+    parameters:
+    zz         : incoming $z=x+iy$ coordinates
+    zmin, zmax : xmin+i*ymin, xmax+i*ymax
+    r0, r1     : minimal and maximal radius >0
+    t0, t1     : minimal and maximal angle  [-pi,pi]
+
+    This is not a conformal map, and also not biholomorphic!
+    """
+    r = ((r1 - r0) * ((zz.imag - zmin.imag) / (zmax.imag - zmin.imag)) + r0) ** 2
+    t = (t1 - t0) * (zz.real - zmin.real) / (zmax.real - zmin.real) + t0
+    rt = r * np.exp(1j * t)
+    return rt
+
+
+def nonconformal_map_rt_inv(zz, zmin, zmax, r0=0.9, r1=1.5, t0=0.1 * np.pi, t1=0.35 * np.pi):
+    """
+    map incoming complex number $z=x+iy$ (x,y coordinates) to outgoing complex number $z=r\exp{it}$, (new x,y coordinates)
+    with a bi-holomorphic mapping
+    with $r=(r_0+(r_1-r_0)(y-y_{min})/(y_{max}-y_{min}))^2$ ,$t = t_0+(t_1-t_0)(x-x_{min})/(x_{max}-x_{min})$
+    parameters:
+    zz         : incoming $z=x+iy$ coordinates
+    zmin, zmax : xmin+i*ymin, xmax+i*ymax
+    r0, r1     : minimal and maximal radius >0
+    t0, t1     : minimal and maximal angle  [-pi,pi]
+
+    This is not a conformal map, and also not biholomorphic!
+    """
+    rt = zz
+    r = np.abs(rt)
+    t = np.angle(rt)
+    x = (t - t0) * (zmax.real - zmin.real) / (t1 - t0) + zmin.real
+    y = (np.sqrt(r) - r0) * (zmax.imag - zmin.imag) / (r1 - r0) + zmin.imag
+    return x + 1j * y
+
+
 def conf_ellipse_curve(a=1.5, b=1.0):
     def curve(t: floats) -> tuple[floats, floats]:
         z = np.exp(1j * t)
@@ -312,5 +352,6 @@ def contour_theta(x, y, theta, ax=None, levels=12, colors="C0", **kwargs):
     theta_pos[theta < delta] = np.nan
 
     # --- plot --- #
-    ax.contour(x, y, theta_pos, **kwargs)
-    ax.contour(x, y, theta_neg, **kwargs)
+    c_pos = ax.contour(x, y, theta_pos, **kwargs)
+    c_neg = ax.contour(x, y, theta_neg, **kwargs)
+    return c_pos, c_neg

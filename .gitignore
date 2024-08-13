@@ -6,9 +6,6 @@ __pycache__
 dist
 .pytest_cache
 
-# --- IDEs --- #
-.vscode
-
 # --- CI --- #
 # the cache for pip in the CI pipeline, otherwise included in the sdist
 .cache-pip
