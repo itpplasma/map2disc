@@ -1,4 +1,4 @@
-# Map2Disc
+# map2disc
 A python package for mapping arbitrary, simply connected 2D domains to the unit disk and discretization using Zernike polynomials.
 
 This package can be used to find boundary conforming coordinates, i.e. polar-like coordinates with a radius-like and an angle-like coordinate.
@@ -6,14 +6,16 @@ The algorithm relies on solving two Laplace-Dirichlet problems with a boundary i
 In addition the `zernike` module provides classes to describe and evaluate Zernike polynomials which are used to discretize the mapping.
 
 ## Installation
-`map2disc` is not released on PyPI yet.
+`map2disc` is published on [PyPI](https://pypi.org/project/map2disc). You can install it using `pip`:
+```bash
+pip install map2disc
+```
 
 To install the latest pre-release you can install from the GitLab package repository with:
 ```bash
 pip install map2disc --index-url https://gitlab.mpcdf.mpg.de/api/v4/projects/10751/packages/pypi/simple
 ```
-
-To install the latest commit directly from GitLab use:
+or you directly the latest commit from GitLab with:
 ```bash
 pip install git+ssh://git@gitlab.mpcdf.mpg.de:gvec-group/map2disc.git
 ```
@@ -49,11 +51,6 @@ The theoretical background of `map2disc` is under consideration for publication 
   author = {Babin, Robert and Hindenlang, Florian and Maj, Omar and K{\"o}berl, Robert},
   note = {Under consideration for "Plasma Physics and Controlled Fusion"}
 }
-```
-
-The `map2disc` package itself is archived at Zenodo with DOI `TODO`. To cite it use:
-```bibtex
-#ToDo
 ```
 
 ## Acknowledgements

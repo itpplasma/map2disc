@@ -51,6 +51,7 @@ dynamic = ["version"]
 Homepage = "https://gitlab.mpcdf.mpg.de/gvec-group/map2disc"
 Repository = "https://gitlab.mpcdf.mpg.de/gvec-group/map2disc"
 Issues = "https://gitlab.mpcdf.mpg.de/gvec-group/map2disc/issues"
+PyPI = "https://pypi.org/project/map2disc"
 
 # ============================================================================ #
 
