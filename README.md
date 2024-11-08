@@ -6,52 +6,49 @@ The algorithm relies on solving two Laplace-Dirichlet problems with a boundary i
 In addition the `zernike` module provides classes to describe and evaluate Zernike polynomials which are used to discretize the mapping.
 
 ## Installation
-`map2disc` is published on [PyPI](https://pypi.org/project/map2disc). You can install it using `pip`:
-```bash
-pip install map2disc
-```
-
-To install the latest pre-release you can install from the GitLab package repository with:
+To install the latest release of `map2disc` you can install from the GitLab package repository with:
 ```bash
 pip install map2disc --index-url https://gitlab.mpcdf.mpg.de/api/v4/projects/10751/packages/pypi/simple
 ```
-or you directly the latest commit from GitLab with:
+or directly the latest commit from GitLab with:
 ```bash
 pip install git+ssh://git@gitlab.mpcdf.mpg.de:gvec-group/map2disc.git
 ```
 
 ### Special dependencies
-`map2disc` depends on [`pybie2d`](https://github.com/dbstein/pybie2d), which in turn depends on [`function_generator`](https://github.com/dbstein/function_generator), both of which are not available on PyPI as of this writing. They are configured to be automatically installed from their respective GitHub repositories.
+`map2disc` depends on [`pybie2d`](https://github.com/dbstein/pybie2d), which in turn depends on [`function_generator`](https://github.com/dbstein/function_generator), both of which are not available on PyPI as of this writing. They are configured to be automatically installed from their respective GitHub repositories. This also prevents `map2disc` to be published on PyPI.
 
 ## Getting Started
 Several example notebooks are found [here](./examples/), e.g. a [Getting-Started Notebook](./examples/getting-started.ipynb).
 
 If you encounter bugs or question you can raise an [issue](https://gitlab.mpcdf.mpg.de/gvec-group/map2disc/-/issues).
 
+## Citing `map2disc`
+The [theoretical background](https://arxiv.org/html/2411.04683) of `map2disc` is submitted for publication in PPCF. A preprint is available on [arXiv](https://arxiv.org/abs/2411.04683) To cite it use:
+> Babin, R., Hindenlang, F., Maj, O. & Köberl, R. 2024 Construction of an invertible mapping to boundary conforming coordinates for arbitrarily shaped toroidal domains. *Submitted to Plasma Physics and Controlled Fusion* arXiv:2411.04683 **[pysics.plasm-ph]**
+```bibtex
+@misc{babin2024_construction,
+  title = {Construction of an invertible mapping to boundary conforming coordinates for arbitrarily shaped toroidal domains},
+  author = {Robert Babin and Florian Hindenlang and Omar Maj and Robert Köberl},
+  year = {2024},
+  eprint = {2411.04683},
+  archivePrefix = {arXiv},
+  primaryClass = {physics.plasm-ph},
+  url = {https://arxiv.org/abs/2411.04683},
+  note = {Presented at the 2024 Joint Varenna-Lausanne International Workshop on the Theory of Fusion Plasmas, Submitted to Plasma Physics and Controlled Fusion}
+}
+```
+
 ## Developer's notes
 * This repository uses `pre-commit` with `black` and `nb-clean`:
   * Simply run `pip install pre-commit` & `pre-commit install` and `black` will be automatically executed on every commit.
 * Most development is done directly on the `main` branch, for larger changes use a *feature branch*.
-
----
 
 ## Contributors
 `map2disc` is being developed in the department for Numerical Methods in Plasma Physics under Prof. Eric Sonnendrücker at the Max Planck Institute for Plasma Physics by:
 
 * Robert Babin (2024-)
 * Florian Hindenlang (2024-)
-
-## Citing `map2disc`
-The theoretical background of `map2disc` is under consideration for publication in PPCF. To cite it use:
-> Babin, R., Hindenlang, F., Maj, O. & Köberl, R. *Construction of an invertible mapping to boundary conforming coordinates for arbitrarily shaped toroidal domains.* Under consideration for "Plasma Physics and Controlled Fusion"
-```bibtex
-@unpublished{babin_construction,
-  type = {Article},
-  title = {Construction of an Invertible Mapping to Boundary Conforming Coordinates for Arbitrarily Shaped Toroidal Domains.},
-  author = {Babin, Robert and Hindenlang, Florian and Maj, Omar and K{\"o}berl, Robert},
-  note = {Under consideration for "Plasma Physics and Controlled Fusion"}
-}
-```
 
 ## Acknowledgements
 The developers would like to thank our colleageus at the [Numerical Methods in Plasma Physics](https://www.ipp.mpg.de/ippcms/eng/for/bereiche/numerik) division at IPP Garching for the insightful discussions, in particular Omar Maj, Robert Köberl, Alexander Hoffmann, Martin Campos Pinto and Eric Sonnendrücker for their contributions to the theory.
