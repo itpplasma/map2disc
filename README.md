@@ -24,18 +24,22 @@ Several example notebooks are found [here](./examples/), e.g. a [Getting-Started
 If you encounter bugs or question you can raise an [issue](https://gitlab.mpcdf.mpg.de/gvec-group/map2disc/-/issues).
 
 ## Citing `map2disc`
-The [theoretical background](https://arxiv.org/html/2411.04683) of `map2disc` is submitted for publication in PPCF. A preprint is available on [arXiv](https://arxiv.org/abs/2411.04683) To cite it use:
-> Babin, R., Hindenlang, F., Maj, O. & Köberl, R. 2024 Construction of an invertible mapping to boundary conforming coordinates for arbitrarily shaped toroidal domains. *Submitted to Plasma Physics and Controlled Fusion* arXiv:2411.04683 **[pysics.plasm-ph]**
+The theoretical packground of `map2disc` is published in [PPCF](https://doi.org/10.1088/1361-6587/adaee6) (also as [arXiv](https://doi.org/10.48550/arXiv.2411.04683)).
+If you use `map2disc` in a scientific publication please cite it:
+> Robert Babin *et al* 2025 *Plasma Phys. Control. Fusion* **67** 035005
 ```bibtex
-@misc{babin2024_construction,
+@article{Babin_2025,
+  author = {Babin, Robert and Hindenlang, Florian and Maj, Omar and Köberl, Robert},
   title = {Construction of an invertible mapping to boundary conforming coordinates for arbitrarily shaped toroidal domains},
-  author = {Robert Babin and Florian Hindenlang and Omar Maj and Robert Köberl},
-  year = {2024},
-  eprint = {2411.04683},
-  archivePrefix = {arXiv},
-  primaryClass = {physics.plasm-ph},
-  url = {https://arxiv.org/abs/2411.04683},
-  note = {Presented at the 2024 Joint Varenna-Lausanne International Workshop on the Theory of Fusion Plasmas, Submitted to Plasma Physics and Controlled Fusion}
+  journal = {Plasma Physics and Controlled Fusion},
+  publisher = {IOP Publishing},
+  year = {2025},
+  month = {feb},
+  volume = {67},
+  number = {3},
+  pages = {035005},
+  doi = {10.1088/1361-6587/adaee6},
+  url = {https://dx.doi.org/10.1088/1361-6587/adaee6}
 }
 ```
 

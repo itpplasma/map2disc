@@ -51,6 +51,7 @@ dynamic = ["version"]
 Homepage = "https://gitlab.mpcdf.mpg.de/gvec-group/map2disc"
 Repository = "https://gitlab.mpcdf.mpg.de/gvec-group/map2disc"
 Issues = "https://gitlab.mpcdf.mpg.de/gvec-group/map2disc/issues"
+paper = "https://doi.org/10.1088/1361-6587/adaee6"
 arXiv = "https://arxiv.org/abs/2411.04683"
 
 # ============================================================================ #
