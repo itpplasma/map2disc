@@ -64,5 +64,20 @@ metadata.allow-direct-references = true  # allow dependencies on GitHub repos
 [tool.pytest.ini_options]
 testpaths = "tests"
 
-[tool.black]
+[tool.ruff]
 line-length = 99
+lint.ignore = [
+    "E741",  # Ambigous variable name
+]
+lint.exclude = [
+    "examples",
+]
+format.exclude = [
+    "examples/vmec/real_dft.py",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"test_*.py" = [
+    "F841",  # Unused local variable
+    "E731",  # Assigning a lambda expression
+]

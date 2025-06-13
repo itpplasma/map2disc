@@ -1,4 +1,15 @@
 # map2disc
+
+[![DOI](https://img.shields.io/badge/DOI-10.1088%2F1361--6587%2Fadaee6-blue)](https://dx.doi.org/10.1088/1361-6587/adaee6)
+[![paper](https://img.shields.io/badge/paper-PPCF-ccddf6)](https://doi.org/10.1088/1361-6587/adaee6)
+[![arXiv](https://img.shields.io/badge/arXiv-2411.04683-red)](https://doi.org/10.48550/arXiv.2411.04683)
+
+[![License](https://img.shields.io/badge/license-MIT-green?logo=open-source-initiative)](./LICENSE.txt)
+[![GitLab Release](https://img.shields.io/gitlab/v/release/gvec-group%2Fmap2disc?gitlab_url=https%3A%2F%2Fgitlab.mpcdf.mpg.de&logo=gitlab)](https://gitlab.mpcdf.mpg.de/gvec-group/map2disc/-/releases)
+
+[![pre-commit](https://img.shields.io/badge/pre--commit-gray?logo=pre-commit)](https://github.com/pre-commit/pre-commit)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+
 A python package for mapping arbitrary, simply connected 2D domains to the unit disk and discretization using Zernike polynomials.
 
 This package can be used to find boundary conforming coordinates, i.e. polar-like coordinates with a radius-like and an angle-like coordinate.
@@ -44,9 +55,14 @@ If you use `map2disc` in a scientific publication please cite it:
 ```
 
 ## Developer's notes
-* This repository uses `pre-commit` with `black` and `nb-clean`:
-  * Simply run `pip install pre-commit` & `pre-commit install` and `black` will be automatically executed on every commit.
-* Most development is done directly on the `main` branch, for larger changes use a *feature branch*.
+* This project uses `pre-commit` with `ruff` and `nb-clean`:
+  * Simply run `pip install pre-commit` & `pre-commit install` and `ruff` will be automatically executed on every commit.
+  * The configuration for `pre-commit` is in `.pre-commit-config.yaml`. Options for `ruff` can be specified in `pyproject.toml`.
+* New features should be developed on a *feature branch* and merged into `main` using *merge request*.
+  * Prefer git *merge* instead of *rebase* to keep the feature branch up to date with `main`.
+* Features should be tested using `pytest`. See the `tests/` directory.
+  * These tests are automatically run in a CI-pipeline. See `.gitlab-ci.yaml`.
+
 
 ## Contributors
 `map2disc` is being developed in the department for Numerical Methods in Plasma Physics under Prof. Eric Sonnendrücker at the Max Planck Institute for Plasma Physics by:
