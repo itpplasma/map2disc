@@ -2,7 +2,7 @@ import numpy as np
 def real_dft_mat(x_in,x_out,nfp=1,modes=None,deriv=0):
     '''
     Flexible Direct Fourier Transform for real data
-    takes an input array of equidistant points in [0,2pi/nfp[ (exclude endpoint!), 
+    takes an input array of equidistant points in [0,2pi/nfp[ (exclude endpoint!),
     evaluate the discrete fourier transform with the given 1d mode vector (all >=0) using the input points x_in, then evaluate the inverse transform (or its derivative deriv>0) on the output points x_out anywhere...
     len(x_in) must be > 2*max(modes)
     output is the matrix that transforms real function to real function [derivative]:
@@ -14,7 +14,7 @@ def real_dft_mat(x_in,x_out,nfp=1,modes=None,deriv=0):
     if(modes is None):
         modes=np.arange((len(x_in)-1)//2+1) # all modes up to Nyquist
     assert(np.abs(x_in[-1]+(x_in[1]-x_in[0])-x_in[0] -2*np.pi/nfp) < 1.0e-8),"x_in must be equidistant in [0,2pi/nfp["
-    assert(np.all(modes>=0)) ,"modes must be positive" 
+    assert(np.all(modes>=0)) ,"modes must be positive"
     zeromode=np.where(modes==0)
     assert( len(zeromode)<=1 ),"only one zero mode allowed"
     maxmode=np.amax(modes)
@@ -100,24 +100,24 @@ def mn_to_tz(theta1d,zeta1d,m1d,n1d,xc2d=None,xs2d=None):
     x2d     : 2d array of values of the 2d fourier series, dimension is of len(theta1d) X len(zeta1d)
     '''
     assert((xc2d is not None) or (xs2d is not None))
-    if(xc2d is not None):    
+    if(xc2d is not None):
         assert(xc2d.shape == (len(m1d),len(n1d)))
     if(xs2d is not None):
         assert(xs2d.shape == (len(m1d),len(n1d)))
-    
+
     sin_mt=np.sin(np.outer(theta1d,m1d))
     cos_mt=np.cos(np.outer(theta1d,m1d))
     sin_nz=np.sin(np.outer(n1d,zeta1d))
     cos_nz=np.cos(np.outer(n1d,zeta1d))
-    
+
     Lt=len(theta1d); Lz=len(zeta1d); Lm = len(m1d); Ln = len(n1d)
     #  xout= (  cos_mt @ xc2d @ cos_nz + sin_mt @ xc2d @ sin_nz
     #         + sin_mt @ xs2d @ cos_nz - cos_mt @ xs2d @ sin_nz )
-    # performance, number of multiplications: 
+    # performance, number of multiplications:
     # - first bracket m*theta then apply n*zeta: [1,2]*Lt*Lm*Ln + Lt*Ln*Lz = Lt*Ln*([1,2]*Lm+Lz)
     # - first bracket n*zeta then apply m*theta: [1,2]*Lm*Ln*Lz + Lt*Lm*Lz = Lz*Lm*([1,2]*Ln+Lt)
     onetwo=(xc2d is not None)*1+(xs2d is not None)*1
-    mfirst = Lt*Ln*(onetwo*Lm+Lz) < Lz*Lm*(onetwo*Ln+Lt)    
+    mfirst = Lt*Ln*(onetwo*Lm+Lz) < Lz*Lm*(onetwo*Ln+Lt)
     if(xc2d is not None):
         if(xs2d is None): # only xc2d
             if(mfirst):
@@ -126,27 +126,27 @@ def mn_to_tz(theta1d,zeta1d,m1d,n1d,xc2d=None,xs2d=None):
                 xout=  cos_mt @ ( xc2d   @ cos_nz ) +   sin_mt @ ( xc2d   @ sin_nz )
         else: # xc2d and xs2d
             if(mfirst):
-                xout= ( cos_mt @ xc2d + sin_mt @ xs2d ) @ cos_nz + ( sin_mt @ xc2d - cos_mt @ xs2d ) @ sin_nz 
+                xout= ( cos_mt @ xc2d + sin_mt @ xs2d ) @ cos_nz + ( sin_mt @ xc2d - cos_mt @ xs2d ) @ sin_nz
             else:
-                xout=   cos_mt @ ( xc2d @ cos_nz - xs2d @ sin_nz ) + sin_mt @ ( xc2d @ sin_nz + xs2d @ cos_nz )  
+                xout=   cos_mt @ ( xc2d @ cos_nz - xs2d @ sin_nz ) + sin_mt @ ( xc2d @ sin_nz + xs2d @ cos_nz )
     else: # only xs2d
         if(mfirst):
             xout=( sin_mt @   xs2d ) @ cos_nz   - ( cos_mt @   xs2d ) @ sin_nz
         else:
             xout=  sin_mt @ ( xs2d   @ cos_nz ) -   cos_mt @ ( xs2d   @ sin_nz )
 
-    return xout  
+    return xout
 
 
 def tz_to_mn(theta1d,zeta1d,m1d,n1d,x2d=None,sincos=None,testmass=True):
     '''
     project a 2d data given on a meshgrid of theta1d X zeta1d to a 2d real fourier series:
-        xc_mn = 1/norm_mn * sum_tz (x(theta,zeta)* cos(m*theta-n*zeta) 
-    or 
-        xs_mn = 1/norm_mn *sum_tz (x(theta,zeta) sin(m*theta-n*zeta) 
+        xc_mn = 1/norm_mn * sum_tz (x(theta,zeta)* cos(m*theta-n*zeta)
+    or
+        xs_mn = 1/norm_mn *sum_tz (x(theta,zeta) sin(m*theta-n*zeta)
     making use of the tensor product to speed up the evaluation
     Input:
-    theta1d : 1d array of angle in 2pi in poloidal direction: careful, this is now an integration, so it has to be equidistant without the periodic endpoint, [0,2pi[ 
+    theta1d : 1d array of angle in 2pi in poloidal direction: careful, this is now an integration, so it has to be equidistant without the periodic endpoint, [0,2pi[
     zeta1d  : 1d array of angle in 2pi in toroidal direction  careful, this is now an integration, so it has to be equidistant [0,2pi[
     m1d     : 1d array of integer poloidal mode numbers, size equals first dimension of xc2d, xs2d
     n1d     : 1d array of integer toroidal mode numbers, size equals second dimension of xc2d, xs2d
@@ -163,25 +163,25 @@ def tz_to_mn(theta1d,zeta1d,m1d,n1d,x2d=None,sincos=None,testmass=True):
     cos_mt=np.cos(np.outer(m1d,theta1d))
     sin_nz=np.sin(np.outer(zeta1d,n1d))
     cos_nz=np.cos(np.outer(zeta1d,n1d))
-    
+
     Lt=len(theta1d); Lz=len(zeta1d); Lm = len(m1d); Ln = len(n1d)
-    
+
     bases={}
     bases["sin_mt"] = {"mat":sin_mt,"mode1d":m1d}
     bases["cos_mt"] = {"mat":cos_mt,"mode1d":m1d}
     bases["sin_nz"] = {"mat":sin_nz.T,"mode1d":n1d}
     bases["cos_nz"] = {"mat":cos_nz.T,"mode1d":n1d}
 
-    #check mass matrix to be diagonal, extract the diagonal   
+    #check mass matrix to be diagonal, extract the diagonal
     for key,base in bases.items():
         mass=base["mat"] @ base["mat"].T
         #check mass matrix,  equal absolute mode numbers => non-zero entry in mass matrix (includes diagonal)
         filter=(np.abs(base["mode1d"][:,None])-np.abs(base["mode1d"][None,:])==0)*1
         maxerr = np.amax(np.abs(mass-mass*filter))
         assert maxerr < 1e-10 , f" {key} mass matrix not diagonal, maxerr = {maxerr} > 1e-10"
-                  
-    # divide by norm of cosine / sine of each mode m,n (use cosine since)     
-    # 1/norm, from sum_Lt sum_lz 
+
+    # divide by norm of cosine / sine of each mode m,n (use cosine since)
+    # 1/norm, from sum_Lt sum_lz
     sdiag=np.ones((Lm,Ln))/(0.5*Lt*Lz)
     # set m=0,n=0 mode to half
     sdiag[np.where(m1d==0),np.where(n1d==0)]*=0.5
@@ -191,20 +191,20 @@ def tz_to_mn(theta1d,zeta1d,m1d,n1d,x2d=None,sincos=None,testmass=True):
 
     #  xc2d=   cos_mt @ x2D @ cos_nz + sin_mt @ x2d @ sin_nz
     #  xs2d=   sin_mt @ x2d @ cos_nz - cos_mt @ x2d @ sin_nz )
-   
-    xtz_cos_nz = x2d @ cos_nz 
+
+    xtz_cos_nz = x2d @ cos_nz
     xtz_sin_nz = x2d @ sin_nz
     if(sincos=="cos"):
-        xc2d = (cos_mt @ xtz_cos_nz + sin_mt @ xtz_sin_nz)*sdiag 
+        xc2d = (cos_mt @ xtz_cos_nz + sin_mt @ xtz_sin_nz)*sdiag
         return xc2d
     if(sincos=="sin"):
         xs2d = (sin_mt @ xtz_cos_nz - cos_mt @ xtz_sin_nz)*sdiag
         return xs2d
     if(sincos=="sincos"):
-        xc2d= (cos_mt @ xtz_cos_nz + sin_mt @ xtz_sin_nz)*sdiag 
+        xc2d= (cos_mt @ xtz_cos_nz + sin_mt @ xtz_sin_nz)*sdiag
         xs2d= (sin_mt @ xtz_cos_nz - cos_mt @ xtz_sin_nz)*sdiag
         return xc2d,xs2d
-    
+
 
 # tests
 def test_mn_tz(M,N):
@@ -214,7 +214,7 @@ def test_mn_tz(M,N):
     zbs=np.random.rand(M+1,2*N+1)
     rbc[0,0:N]=0.    # set m=0 n=-N...-1 to zero
     zbs[0,0:N+1]=0.  # set m=0 n=-N...0 to zero
-    
+
     theta1d=np.linspace(0,2*np.pi,2*M+1,endpoint=False)
     theta1d+=0.5*(theta1d[1]-theta1d[0])
     zeta1d=np.linspace(0,2*np.pi,2*N+1,endpoint=False)

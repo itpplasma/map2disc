@@ -5,7 +5,6 @@ import numpy as np
 import sympy as sym
 
 from map2disc.zernike import (
-    ZernikeBase,
     FastZernikeBase,
     ContainerZernikeBase,
     ZernikePolynomial,

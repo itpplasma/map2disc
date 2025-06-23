@@ -67,15 +67,11 @@ class Coordinates:
 
     @property
     def theta_dx(self):
-        return (
-            -self.eta / self.rho**2 * self.xi_dx + self.xi / self.rho**2 * self.eta_dx
-        )
+        return -self.eta / self.rho**2 * self.xi_dx + self.xi / self.rho**2 * self.eta_dx
 
     @property
     def theta_dy(self):
-        return (
-            -self.eta / self.rho**2 * self.xi_dy + self.xi / self.rho**2 * self.eta_dy
-        )
+        return -self.eta / self.rho**2 * self.xi_dy + self.xi / self.rho**2 * self.eta_dy
 
     def flatten(self):
         """Flatten the underlying numpy arrays. Returns a new instance of Coordinates."""

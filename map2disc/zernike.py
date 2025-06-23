@@ -425,15 +425,19 @@ class FastZernikeBase(ZernikeBase):
             elif m > 0:
                 # dfdr = np.outer(_rhobase_dr[l,mabs],_cosm[mabs])
                 # dfdt = np.outer(_rhobase_over_r[l,mabs],_sinm[mabs]*(-mabs))
-                dx[..., k] = (np.outer(rhobase_dr[l, mabs], cost * cosm[mabs])
-                              - np.outer(rhobase_over_r[l, mabs], sint * sinm[mabs] * (-mabs)))
-                dy[..., k] = (np.outer(rhobase_dr[l, mabs], sint * cosm[mabs])
-                              + np.outer(rhobase_over_r[l, mabs], cost * sinm[mabs] * (-mabs)))
+                dx[..., k] = np.outer(rhobase_dr[l, mabs], cost * cosm[mabs]) - np.outer(
+                    rhobase_over_r[l, mabs], sint * sinm[mabs] * (-mabs)
+                )
+                dy[..., k] = np.outer(rhobase_dr[l, mabs], sint * cosm[mabs]) + np.outer(
+                    rhobase_over_r[l, mabs], cost * sinm[mabs] * (-mabs)
+                )
             else:  # m < 0
-                dx[..., k] = (np.outer(rhobase_dr[l, mabs], cost * sinm[mabs])
-                              - np.outer(rhobase_over_r[l, mabs], sint * cosm[mabs] * (mabs)))
-                dy[..., k] = (np.outer(rhobase_dr[l, mabs], sint * sinm[mabs])
-                              + np.outer(rhobase_over_r[l, mabs], cost * cosm[mabs] * (mabs)))
+                dx[..., k] = np.outer(rhobase_dr[l, mabs], cost * sinm[mabs]) - np.outer(
+                    rhobase_over_r[l, mabs], sint * cosm[mabs] * (mabs)
+                )
+                dy[..., k] = np.outer(rhobase_dr[l, mabs], sint * sinm[mabs]) + np.outer(
+                    rhobase_over_r[l, mabs], cost * cosm[mabs] * (mabs)
+                )
             # fmt: on
         return dx, dy
 
@@ -928,9 +932,9 @@ class SymbolicZernikePolynomial(ZernikePolynomial, metaclass=CachedType):
             .subs(cls.r * sym.sin(cls.t), cls.y)
             .subs(cls.r**2, cls.x**2 + cls.y**2)  # this has to be replaced last
         )
-        assert polynomial_xy.free_symbols.issubset(
-            {cls.x, cls.y}
-        ), "Failed to convert the polar Zernike polynomial to Cartesian coordinates."
+        assert polynomial_xy.free_symbols.issubset({cls.x, cls.y}), (
+            "Failed to convert the polar Zernike polynomial to Cartesian coordinates."
+        )
         return polynomial_xy
 
 

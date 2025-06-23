@@ -306,7 +306,7 @@ def inverse_newton(
                 np.median(np.abs(xieta), axis=0).squeeze(),
             )
             logging.info(
-                f"iteration {i:4d}: {active.sum():5d} points, max {max[0]:.1e} {max[1]:.1e}, median {med[0]:.1e} {med[1]:.1e}, {(t2 - t0)*1e3:4.0f} ms"
+                f"iteration {i:4d}: {active.sum():5d} points, max {max[0]:.1e} {max[1]:.1e}, median {med[0]:.1e} {med[1]:.1e}, {(t2 - t0) * 1e3:4.0f} ms"
             )
         # --- convergence --- #
         active[active] = (np.abs(xieta[:, 0, 0]) > tolerance) | (
