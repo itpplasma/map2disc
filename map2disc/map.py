@@ -124,10 +124,8 @@ class BoundaryConformingMapping:
         """
         # find the interior interpolation points in the mapping
         interior_ips = types.Coordinates(*self.base.interpolation_points_interior)
-        guess = core.inverse_interpolate(self.domain, self.coords, interior_ips)
-        x_ip, y_ip = core.inverse_newton(
-            self.boundary, *self.dipoles, interior_ips, guess, log=log
-        ).T
+        guess = core.find_nearest(self.domain, self.coords, interior_ips)
+        x_ip, y_ip = core.find_newton(self.boundary, self.dipoles, interior_ips, guess, log=log).T
         # boundary condition for interpolation points at the boundary
         x_ipb, y_ipb = self.curve(self.base.interpolation_points_boundary_t)
 
@@ -155,9 +153,9 @@ class BoundaryConformingMapping:
 
         # find the integration points in the mapping
         integration_points = types.Coordinates(xi_grid, eta_grid)
-        guess = core.inverse_interpolate(self.domain, self.coords, integration_points)
-        x_intp, y_intp = core.inverse_newton(
-            self.boundary, *self.dipoles, integration_points, guess, log=log
+        guess = core.find_nearest(self.domain, self.coords, integration_points)
+        x_intp, y_intp = core.find_newton(
+            self.boundary, self.dipoles, integration_points, guess, log=log
         ).T
 
         # basis functions evaluated at integration points
@@ -210,8 +208,8 @@ class BoundaryConformingMapping:
                 f"Coordinate arrays xi and eta have differing shapes {xi.shape} {eta.shape}"
             )
         zeta = types.Coordinates(xi, eta)
-        guess = core.inverse_interpolate(self.domain, self.coords, zeta)
-        x, y = core.inverse_newton(self.boundary, *self.dipoles, zeta, guess, log=log).T
+        guess = core.find_nearest(self.domain, self.coords, zeta)
+        x, y = core.find_newton(self.boundary, self.dipoles, zeta, guess, log=log).T
         return x, y
 
     def eval_xy(self, xi: np.ndarray, eta: np.ndarray):
