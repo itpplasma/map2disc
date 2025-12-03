@@ -30,7 +30,7 @@ authors = [
 ]
 #requires-python = ""
 dependencies = [
-    "numpy<2",
+    "numpy",
     "scipy",
     "mpmath",  # utils: conformal map of the ellipse
     "sympy",  # zernike: symbolic zernike polynomials
